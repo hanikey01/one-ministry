@@ -107,9 +107,9 @@ class EmailDeliverySettingsService
 
     public function active(): bool
     {
-        $setting = $this->setting();
+        $setting = EmailDeliverySetting::query()->first();
 
-        return $setting->enabled && $this->ready($setting);
+        return $setting !== null && $setting->enabled && $this->ready($setting);
     }
 
     public function ensureActive(?EmailDeliverySetting $setting = null): void

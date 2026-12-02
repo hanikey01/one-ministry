@@ -25,6 +25,7 @@ use App\Http\Controllers\NavigationWorkspaceController;
 use App\Http\Controllers\MinistryTerminologyController;
 use App\Http\Controllers\MfaController;
 use App\Http\Controllers\NotificationPreferenceController;
+use App\Http\Controllers\WebPushSubscriptionController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\PageWorkspaceController;
 use App\Http\Controllers\PasswordRecoveryController;
@@ -217,6 +218,7 @@ Route::middleware(['auth', 'permission:settings.update'])->put('/staff/email/tem
 Route::middleware(['auth', 'permission:settings.update'])->post('/staff/email/templates/{template}/reset', [EmailWorkspaceController::class, 'resetTemplate'])->name('staff.email.templates.reset');
 Route::middleware(['auth', 'permission:settings.update'])->post('/staff/email/templates/{template}/test', [EmailWorkspaceController::class, 'testTemplate'])->name('staff.email.templates.test');
 Route::middleware(['auth', 'permission:settings.read'])->get('/staff/email/templates/{template}/preview', [EmailWorkspaceController::class, 'preview'])->name('staff.email.templates.preview');
+Route::middleware(['auth', 'permission:settings.update'])->post('/staff/email/deliveries/{delivery}/retry', [EmailWorkspaceController::class, 'retryNotification'])->name('staff.email.deliveries.retry');
 Route::middleware(['auth', 'permission:settings.update', 'verified_email'])->post('/staff/email/campaigns', [EmailWorkspaceController::class, 'createCampaign'])->name('staff.email.campaigns.create');
 Route::middleware(['auth', 'permission:settings.update', 'verified_email'])->post('/staff/email/campaigns/{campaign}/schedule', [EmailWorkspaceController::class, 'scheduleCampaign'])->name('staff.email.campaigns.schedule');
 Route::middleware(['auth', 'permission:settings.update', 'verified_email'])->post('/staff/email/campaigns/{campaign}/cancel', [EmailWorkspaceController::class, 'cancelCampaign'])->name('staff.email.campaigns.cancel');
@@ -394,6 +396,9 @@ Route::get('/member/testimonies',[TestimonyController::class,'memberIndex'])->na
 Route::middleware('public_form_guard')->post('/member/testimonies',[TestimonyController::class,'memberStore'])->name('member.testimonies.store');
 Route::middleware('auth')->delete('/member/testimonies/{testimony}',[TestimonyController::class,'memberWithdraw'])->name('member.testimonies.withdraw');
 Route::middleware('auth')->get('/member/profile', [MemberWorkspaceController::class, 'profilePage'])->name('member.profile');
+Route::middleware('auth')->get('/member/web-push', [WebPushSubscriptionController::class, 'status'])->name('member.web-push.status');
+Route::middleware('auth')->post('/member/web-push', [WebPushSubscriptionController::class, 'store'])->name('member.web-push.store');
+Route::middleware('auth')->delete('/member/web-push', [WebPushSubscriptionController::class, 'destroy'])->name('member.web-push.destroy');
 Route::middleware('auth')->get('/member/school', [MemberSchoolController::class, 'index'])->name('member.school.index');
 Route::middleware('auth')->get('/member/school/{course}', [MemberSchoolController::class, 'show'])->name('member.school.show');
 Route::middleware('auth')->post('/member/school/{course}/enrol', [MemberSchoolController::class, 'enroll'])->name('member.school.enroll');

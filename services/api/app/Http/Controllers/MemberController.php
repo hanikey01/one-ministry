@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\AddressCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,10 @@ class MemberController extends Controller
             'last_name' => ['nullable', 'string', 'max:100'],
             'email' => ['nullable', 'email', 'max:254'],
             'phone' => ['nullable', 'string', 'max:40'],
+            'address_line_1' => ['nullable', 'string', 'max:255'], 'address_line_2' => ['nullable', 'string', 'max:255'],
+            'locality' => ['nullable', 'string', 'max:160'], 'region_name' => ['nullable', 'string', 'max:160'],
+            'postal_code' => ['nullable', 'string', 'max:32'],
+            'country_code' => ['nullable', 'string', Rule::in(array_keys(app(AddressCatalog::class)->countries()))],
             'consent_to_contact' => ['sometimes', 'boolean'],
             'birthday_collection_consent' => ['nullable', 'boolean'],
             'birthday_month' => ['nullable', 'integer', 'between:1,12', 'required_if:birthday_collection_consent,1'],
@@ -42,6 +47,11 @@ class MemberController extends Controller
             }
         }
         unset($data['birthday_collection_consent'], $data['birthday_month'], $data['birthday_day']);
+        $hasAddress = collect(['address_line_1', 'address_line_2', 'locality', 'region_name', 'postal_code', 'country_code'])->contains(fn ($field) => filled($data[$field] ?? null));
+        if ($hasAddress && (blank($data['address_line_1'] ?? null) || blank($data['locality'] ?? null) || blank($data['country_code'] ?? null))) {
+            throw ValidationException::withMessages(['address_line_1' => 'Street address, city or locality, and country are required when saving an address.']);
+        }
+        if (array_key_exists('country_code', $data)) $data['country_name'] = app(AddressCatalog::class)->countryName($data['country_code']);
         DB::table('people')->where('id', $person->id)->update([...$data, 'updated_at' => now()]);
 
         return response()->json(['data' => $this->person($request)]);

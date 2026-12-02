@@ -10,6 +10,8 @@ use Illuminate\Validation\ValidationException;
 
 class StaffRoleAssignmentService
 {
+    public function __construct(private readonly AccountSecurityNotificationService $securityNotifications) {}
+
     /** @param list<string> $roleKeys
      *  @return array{added:int,removed:int,total:int}
      */
@@ -17,7 +19,7 @@ class StaffRoleAssignmentService
     {
         $requested = array_values(array_unique($roleKeys));
 
-        return DB::transaction(function () use ($target, $requested, $actor, $ip): array {
+        $result = DB::transaction(function () use ($target, $requested, $actor, $ip): array {
             foreach ($requested as $roleKey) $this->validateRoleKey($roleKey);
 
             $current = $this->activeAssignments()->where('user_id', $target->id)->lockForUpdate()->get(['id', 'role_key']);
@@ -46,6 +48,11 @@ class StaffRoleAssignmentService
 
             return ['added' => count($added), 'removed' => count($removed), 'total' => count($requested)];
         });
+        if ($result['added'] > 0 || $result['removed'] > 0) {
+            $this->securityNotifications->changed($target, 'Your ministry staff access roles were changed by an authorized administrator', 'roles:'.now()->format('Uu'));
+        }
+
+        return $result;
     }
 
     private function validateRoleKey(string $roleKey): void

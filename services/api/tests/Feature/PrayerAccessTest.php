@@ -6,6 +6,7 @@ use App\Actions\InstallMinistry;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -26,6 +27,11 @@ class PrayerAccessTest extends TestCase
             'prayer_text' => 'Please pray for wisdom and peace.', 'consent_to_contact' => '1',
         ])->assertRedirect();
         $this->assertDatabaseHas('prayer_requests', ['visibility' => 'prayer_team', 'assigned_to' => null]);
+        $this->assertDatabaseHas('notification_events', ['event_type' => 'prayer.submitted']);
+        $delivery = DB::table('notification_deliveries')->where('template_key', 'staff_action_required')->first();
+        $this->assertNotNull($delivery);
+        $variables = Crypt::decryptString($delivery->template_variables_encrypted);
+        $this->assertStringNotContainsString('Please pray for wisdom and peace.', $variables);
 
         $prayerTeam = $this->staff('prayer_team');
         $administrator = $this->staff('ministry_administrator');

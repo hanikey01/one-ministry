@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AssignmentNotificationService;
 use App\Services\PermissionChecker;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,7 +25,7 @@ class CareCaseController extends Controller
         return response()->json(['data' => $cases]);
     }
 
-    public function create(Request $request): JsonResponse
+    public function create(Request $request, AssignmentNotificationService $notifications): JsonResponse
     {
         $data = $request->validate([
             'prayer_request_id' => ['nullable', 'uuid', 'exists:service_prayer_requests,id', 'unique:care_cases,prayer_request_id'],
@@ -33,6 +34,7 @@ class CareCaseController extends Controller
         $id = (string) Str::uuid();
         DB::table('care_cases')->insert([...$data, 'id' => $id, 'created_at' => now(), 'updated_at' => now()]);
         $this->audit($request, 'care.case_created', 'care_cases', $id);
+        $notifications->assigned($data['assigned_to'], 'care case', $id, 'assigned to you', route('staff.care'), 'created');
 
         return response()->json(['data' => DB::table('care_cases')->where('id', $id)->first()], 201);
     }

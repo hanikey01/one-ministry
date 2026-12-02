@@ -6,7 +6,7 @@ use PHPUnit\Framework\TestCase;
 
 class ServiceReminderContractTest extends TestCase
 {
-    public function test_member_reminders_have_durable_subscription_and_delivery_records(): void
+    public function test_member_reminders_have_durable_subscription_outbox_and_delivery_records(): void
     {
         $migration = file_get_contents(dirname(__DIR__, 2).'/database/migrations/2026_11_27_000088_create_service_reminder_subscriptions.php');
 
@@ -14,6 +14,9 @@ class ServiceReminderContractTest extends TestCase
         $this->assertStringContainsString("Schema::create('service_reminder_deliveries'", $migration);
         $this->assertStringContainsString("\$table->unique(['subscription_id', 'service_occurrence_id']", $migration);
         $this->assertStringContainsString("\$table->foreignUuid('person_id')->constrained('people')", $migration);
+        $outbox = file_get_contents(dirname(__DIR__, 2).'/database/migrations/2026_12_02_000102_create_notification_outbox.php');
+        $this->assertStringContainsString("Schema::create('notification_events'", $outbox);
+        $this->assertStringContainsString("Schema::create('notification_deliveries'", $outbox);
     }
 
     public function test_reminder_actions_are_member_owned_and_email_delivery_gated(): void
@@ -33,10 +36,11 @@ class ServiceReminderContractTest extends TestCase
         $schedule = file_get_contents(dirname(__DIR__, 2).'/routes/console.php');
         $view = file_get_contents(dirname(__DIR__, 2).'/resources/views/public/service-times.blade.php');
 
-        $this->assertStringContainsString("where('subscription_id', \$subscription->id)", $command);
-        $this->assertStringContainsString("where('service_occurrence_id', \$occurrence->id)", $command);
-        $this->assertStringContainsString('setTimezone($memberTimezone)', $command);
+        $this->assertStringContainsString("idempotencyKey: 'service-reminder:'", $command);
+        $this->assertStringContainsString('NotificationDeliveryService', $command);
+        $this->assertStringContainsString('$timing->displayStart($start, $memberTimezone)', $command);
         $this->assertStringContainsString("Schedule::command('services:send-reminders --limit=100')->everyFiveMinutes()", $schedule);
+        $this->assertStringContainsString("Schedule::command('notifications:process --limit=50')->everyMinute()", $schedule);
         $this->assertStringContainsString('data-viewer-timezone-input', $view);
         $this->assertStringContainsString('$remindersAvailable || $serviceReminders->isNotEmpty()', $view);
     }

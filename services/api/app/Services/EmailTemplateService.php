@@ -29,6 +29,13 @@ final class EmailTemplateService
             'service_reminder' => ['name' => 'Service reminder', 'description' => 'Sent after a member explicitly subscribes to a service reminder.', 'subject' => '{{ service_name }} begins {{ service_date }}', 'body' => "Hello {{ member_name }},\n\nThis is your requested reminder that {{ service_name }} begins {{ service_date }}.\n\nMinistry time: {{ ministry_time }}\nLocation: {{ location_name }}", 'variables' => ['member_name' => 'Member name', 'service_name' => 'Service title', 'service_date' => 'Date in the member timezone', 'ministry_time' => 'Date in the service timezone', 'location_name' => 'Service location', 'action_url' => 'Service times link', 'ministry_name' => 'Ministry name']],
             'follow_up_acknowledgement' => ['name' => 'Follow-up acknowledgement', 'description' => 'Acknowledges a connection or next-step request.', 'subject' => 'We received your {{ request_name }} request', 'body' => "Hello {{ member_name }},\n\nWe received your {{ request_name }} request. A ministry team member will follow up with you.", 'variables' => ['member_name' => 'Member name', 'request_name' => 'Request type']],
             'testimony_published' => ['name' => 'Testimony published', 'description' => 'Notifies a member after an approved testimony is published.', 'subject' => 'Your testimony has been published', 'body' => "Hello {{ member_name }},\n\nYour testimony, “{{ testimony_title }}”, has been reviewed and published.", 'variables' => ['member_name' => 'Member name', 'testimony_title' => 'Testimony title', 'action_url' => 'Public testimony link']],
+            'staff_action_required' => ['name' => 'Staff action required', 'description' => 'Privacy-safe alert for authorized staff when an operational item needs attention.', 'subject' => '{{ action_name }} needs attention', 'body' => "Hello {{ staff_name }},\n\nA {{ source_name }} needs attention in the staff workspace. Open the secure workspace to review it. Sensitive request content is not included in this email.", 'variables' => ['staff_name' => 'Staff recipient name', 'action_name' => 'Action label', 'source_name' => 'Privacy-safe source label', 'action_url' => 'Authorized staff workspace link']],
+            'request_status_update' => ['name' => 'Request status update', 'description' => 'Notifies a requester after an operational decision.', 'subject' => 'Update on your {{ request_name }}', 'body' => "Hello {{ member_name }},\n\nYour {{ request_name }} was {{ decision }}. Sign in to the ministry website if you need more information.", 'variables' => ['member_name' => 'Requester name', 'request_name' => 'Request label', 'decision' => 'Decision label', 'action_url' => 'Member workspace link']],
+            'event_update' => ['name' => 'Event update', 'description' => 'Notifies active registrants when an event changes or is cancelled.', 'subject' => 'Update for {{ event_name }}', 'body' => "Hello {{ member_name }},\n\n{{ update_message }}\n\nCurrent event time: {{ event_date }}\nLocation: {{ location_name }}", 'variables' => ['member_name' => 'Registrant name', 'event_name' => 'Event name', 'update_message' => 'Bounded update message', 'event_date' => 'Current event date', 'location_name' => 'Current event location', 'action_url' => 'Event link']],
+            'assignment_alert' => ['name' => 'Assignment alert', 'description' => 'Privacy-safe notice when staff work is assigned or escalated.', 'subject' => '{{ assignment_name }} needs your attention', 'body' => "Hello {{ staff_name }},\n\nA {{ assignment_name }} has been {{ assignment_state }}. Open the secure staff workspace to review it. Sensitive pastoral content is not included in this email.", 'variables' => ['staff_name' => 'Assigned staff member', 'assignment_name' => 'Privacy-safe work type', 'assignment_state' => 'Assigned or escalated state', 'action_url' => 'Authorized workspace link']],
+            'security_alert' => ['name' => 'Security alert', 'description' => 'Notifies an account owner after a security-sensitive change.', 'subject' => 'Security update for your ministry account', 'body' => "Hello {{ user_name }},\n\n{{ security_action }}. If you did not make this change, contact a ministry administrator immediately.", 'variables' => ['user_name' => 'Account owner name', 'security_action' => 'Bounded security action', 'action_url' => 'Security workspace link']],
+            'school_update' => ['name' => 'School update', 'description' => 'Notifies a learner about enrolment or live-class changes.', 'subject' => 'Update for {{ course_name }}', 'body' => "Hello {{ learner_name }},\n\n{{ update_message }}", 'variables' => ['learner_name' => 'Learner name', 'course_name' => 'Course title', 'update_message' => 'Bounded school update', 'action_url' => 'Course link']],
+            'operational_alert' => ['name' => 'Operational alert', 'description' => 'Notifies authorized staff about a verified operational failure.', 'subject' => '{{ operation_name }} requires review', 'body' => "Hello {{ staff_name }},\n\n{{ operation_name }} reported {{ operation_state }}. Open the secure operations workspace to review the recorded evidence.", 'variables' => ['staff_name' => 'Staff recipient name', 'operation_name' => 'Operation label', 'operation_state' => 'Bounded result state', 'action_url' => 'Authorized operations link']],
         ];
     }
 
@@ -70,12 +77,12 @@ final class EmailTemplateService
     }
 
     /** @param array<string,string|int|float> $variables */
-    public function send(string $key, string $recipient, array $variables, ?string $recipientName = null, ?string $actionText = null): void
+    public function send(string $key, string $recipient, array $variables, ?string $recipientName = null, ?string $actionText = null): bool
     {
         $template = $this->template($key);
         if (! $template->enabled) {
             if (in_array($key, ['staff_email_verification', 'member_signup_verification', 'password_reset', 'staff_invitation'], true)) abort(503, 'This required account email template is inactive. Contact the ministry administrator.');
-            return;
+            return false;
         }
         $settings = MinistrySetting::findOrFail(MinistrySetting::SINGLETON_ID);
         $variables['ministry_name'] ??= $settings->name;
@@ -85,6 +92,22 @@ final class EmailTemplateService
         $body = $this->replace($template->body_template, $bodyVariables);
         $html = view('emails.ministry-transactional', ['settings' => $settings, 'palette' => MinistryTheme::emailPalette($settings), 'subjectLine' => $subject, 'heading' => $template->name, 'body' => $body, 'actionText' => $actionText, 'actionUrl' => $variables['action_url'] ?? null])->render();
         $this->delivery->sendHtml($recipient, $subject, $html, trim($template->name."\n\n".$body), $recipientName);
+        return true;
+    }
+
+    /** @param array<string,string|int|float> $variables
+     *  @return array{title:string,body:string,action_url:?string}
+     */
+    public function renderText(string $key, array $variables): array
+    {
+        $template = $this->template($key);
+        if (! $template->enabled) throw new \RuntimeException('template_inactive');
+        $variables['ministry_name'] ??= MinistrySetting::findOrFail(MinistrySetting::SINGLETON_ID)->name;
+        return [
+            'title' => $this->replace($template->subject, $variables),
+            'body' => $this->replace($template->body_template, array_merge($variables, ['action_url' => 'the linked page'])),
+            'action_url' => isset($variables['action_url']) ? (string) $variables['action_url'] : null,
+        ];
     }
 
     public function preview(string $key): string

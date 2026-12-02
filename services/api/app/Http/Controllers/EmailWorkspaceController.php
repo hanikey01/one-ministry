@@ -6,6 +6,7 @@ use App\Models\MinistrySetting;
 use App\Services\EmailDeliverySettingsService;
 use App\Services\EmailCampaignService;
 use App\Services\EmailTemplateService;
+use App\Services\NotificationDeliveryService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -16,7 +17,12 @@ final class EmailWorkspaceController extends Controller
 {
     public function index(Request $request, EmailDeliverySettingsService $delivery, EmailTemplateService $templates, EmailCampaignService $campaigns): View
     {
-        return view('staff.email', ['settings' => MinistrySetting::findOrFail(MinistrySetting::SINGLETON_ID), 'user' => $request->user(), 'emailDelivery' => $delivery->setting(), 'emailDeliveryActive' => $delivery->active(), 'emailProviders' => EmailDeliverySettingsService::providers(), 'templates' => $templates->templates(), 'campaigns' => \Illuminate\Support\Facades\DB::table('email_campaigns')->orderByDesc('created_at')->paginate(12, ['*'], 'campaign_page'), 'eligibleCampaignRecipients' => $campaigns->eligibleRecipientCount()]);
+        $notificationDeliveries = \Illuminate\Support\Facades\DB::table('notification_deliveries')
+            ->join('notification_events', 'notification_events.id', '=', 'notification_deliveries.event_id')
+            ->orderByDesc('notification_deliveries.created_at')
+            ->paginate(25, ['notification_deliveries.*', 'notification_events.event_type', 'notification_events.purpose'], 'delivery_page');
+        $failedNotificationCount = \Illuminate\Support\Facades\DB::table('notification_deliveries')->where('status', 'failed')->count();
+        return view('staff.email', ['settings' => MinistrySetting::findOrFail(MinistrySetting::SINGLETON_ID), 'user' => $request->user(), 'emailDelivery' => $delivery->setting(), 'emailDeliveryActive' => $delivery->active(), 'emailProviders' => EmailDeliverySettingsService::providers(), 'templates' => $templates->templates(), 'campaigns' => \Illuminate\Support\Facades\DB::table('email_campaigns')->orderByDesc('created_at')->paginate(12, ['*'], 'campaign_page'), 'eligibleCampaignRecipients' => $campaigns->eligibleRecipientCount(), 'notificationDeliveries' => $notificationDeliveries, 'failedNotificationCount' => $failedNotificationCount]);
     }
 
     public function updateDelivery(Request $request, EmailDeliverySettingsService $delivery): RedirectResponse
@@ -58,6 +64,12 @@ final class EmailWorkspaceController extends Controller
     public function preview(string $template, EmailTemplateService $templates): \Illuminate\Http\Response
     {
         return response($templates->preview($template))->header('Content-Type', 'text/html')->header('Content-Security-Policy', "default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; frame-ancestors 'self';");
+    }
+
+    public function retryNotification(Request $request, string $delivery, NotificationDeliveryService $notifications): RedirectResponse
+    {
+        abort_unless($notifications->retry($delivery), 404);
+        return to_route('staff.email', ['history' => 1])->with('status', 'Notification queued for another delivery attempt.');
     }
 
     public function createCampaign(Request $request, EmailCampaignService $campaigns): RedirectResponse

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\MinistrySetting;
 use App\Services\CertificateQrCode;
+use App\Services\SchoolNotificationService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -259,7 +260,7 @@ class StaffSchoolController extends Controller
         return back()->with('status', 'Assessment added.');
     }
 
-    public function liveClass(Request $request, string $course): RedirectResponse
+    public function liveClass(Request $request, string $course, SchoolNotificationService $notifications): RedirectResponse
     {
         $this->enabled();
         $this->requireManage($request, $course);
@@ -271,7 +272,9 @@ class StaffSchoolController extends Controller
         if (empty($data['meeting_id']) && empty($data['external_url'])) {
             return back()->withErrors(['external_url' => 'Choose a platform meeting or provide an approved live-class link.'])->withInput();
         }
-        DB::table('school_live_classes')->insert([...$data, 'id' => (string) Str::uuid(), 'course_id' => $course, 'module_id' => $data['module_id'] ?: null, 'meeting_id' => $data['meeting_id'] ?: null, 'external_url' => $data['external_url'] ?: null, 'status' => 'scheduled', 'created_at' => now(), 'updated_at' => now()]);
+        $classId = (string) Str::uuid();
+        DB::table('school_live_classes')->insert([...$data, 'id' => $classId, 'course_id' => $course, 'module_id' => $data['module_id'] ?: null, 'meeting_id' => $data['meeting_id'] ?: null, 'external_url' => $data['external_url'] ?: null, 'status' => 'scheduled', 'created_at' => now(), 'updated_at' => now()]);
+        $notifications->liveClass($classId, 'scheduled');
 
         return back()->with('status', 'Live class scheduled.');
     }
@@ -305,7 +308,7 @@ class StaffSchoolController extends Controller
         return back()->with('status', 'Assessment question added.');
     }
 
-    public function enrollment(Request $request, string $course, string $enrollment): RedirectResponse
+    public function enrollment(Request $request, string $course, string $enrollment, SchoolNotificationService $notifications): RedirectResponse
     {
         $this->enabled();
         $this->requireManage($request, $course);
@@ -318,11 +321,12 @@ class StaffSchoolController extends Controller
         };
         DB::table('school_enrollments')->where('id', $enrollment)->update(['status' => $data['status'], ...$timestamps, 'updated_at' => now()]);
         $this->audit($request, 'school.enrollment_updated', 'school_enrollments', $enrollment, ['status' => $data['status']]);
+        $notifications->enrollment($enrollment, $data['status']);
 
         return back()->with('status', 'Learner enrolment updated.');
     }
 
-    public function enrollPerson(Request $request, string $course): RedirectResponse
+    public function enrollPerson(Request $request, string $course, SchoolNotificationService $notifications): RedirectResponse
     {
         $this->enabled();
         $this->requireManage($request, $course);
@@ -332,20 +336,24 @@ class StaffSchoolController extends Controller
         $values = ['status' => $data['status'], 'progress_percent' => 0, 'enrolled_at' => now(), 'started_at' => $data['status'] === 'active' ? now() : null, 'completed_at' => null, 'updated_at' => now()];
         if ($existing) {
             DB::table('school_enrollments')->where('id', $existing->id)->update($values);
+            $enrollmentId = $existing->id;
         } else {
-            DB::table('school_enrollments')->insert($values + ['id' => (string) Str::uuid(), 'course_id' => $course, 'person_id' => $data['person_id'], 'created_at' => now()]);
+            $enrollmentId = (string) Str::uuid();
+            DB::table('school_enrollments')->insert($values + ['id' => $enrollmentId, 'course_id' => $course, 'person_id' => $data['person_id'], 'created_at' => now()]);
         }
+        $notifications->enrollment($enrollmentId, $data['status']);
 
         return back()->with('status', 'Learner added to the course.');
     }
 
-    public function updateLiveClass(Request $request, string $course, string $class): RedirectResponse
+    public function updateLiveClass(Request $request, string $course, string $class, SchoolNotificationService $notifications): RedirectResponse
     {
         $this->enabled();
         $this->requireManage($request, $course);
         abort_unless(DB::table('school_live_classes')->where(['id' => $class, 'course_id' => $course])->exists(), 404);
         $data = $request->validate(['status' => ['required', Rule::in(['scheduled', 'live', 'completed', 'cancelled'])]]);
         DB::table('school_live_classes')->where('id', $class)->update(['status' => $data['status'], 'updated_at' => now()]);
+        if ($data['status'] === 'cancelled') $notifications->liveClass($class, 'cancelled');
 
         return back()->with('status', 'Live class status updated.');
     }

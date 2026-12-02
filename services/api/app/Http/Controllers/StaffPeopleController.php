@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\MinistrySetting;
 use App\Services\EmailDeliverySettingsService;
 use App\Services\ModuleAvailability;
+use App\Services\NotificationDispatcher;
+use App\Services\StaffNotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -16,7 +18,7 @@ use Throwable;
 
 class StaffPeopleController extends Controller
 {
-    public function contact(Request $r, EmailDeliverySettingsService $delivery): JsonResponse|RedirectResponse
+    public function contact(Request $r, EmailDeliverySettingsService $delivery, NotificationDispatcher $notifications, StaffNotificationService $staffNotifications): JsonResponse|RedirectResponse
     {
         $d = $r->validate(['first_name' => ['required', 'string', 'max:100'], 'last_name' => ['nullable', 'string', 'max:100'], 'email' => ['nullable', 'email', 'max:254'], 'phone' => ['nullable', 'string', 'max:40'], 'message' => ['nullable', 'string', 'max:2000'], 'consent_to_contact' => ['accepted']]);
         $message = filled($d['message'] ?? null) ? trim($d['message']) : null;
@@ -51,6 +53,17 @@ class StaffPeopleController extends Controller
                 Log::warning('Contact request email delivery failed after the request was safely recorded.', ['person_id' => $id, 'exception' => $exception::class]);
             }
         }
+
+        if (filled($d['email'] ?? null)) {
+            $name = trim(($d['first_name'] ?? '').' '.($d['last_name'] ?? ''));
+            $notifications->email(
+                eventType: 'follow_up.contact.acknowledged', idempotencyKey: 'contact-acknowledgement:'.$task,
+                templateKey: 'follow_up_acknowledgement', recipient: $d['email'],
+                variables: ['member_name' => $name ?: 'Friend', 'request_name' => 'contact'], recipientName: $name ?: null,
+                subjectType: 'follow_up_task', subjectId: $task,
+            );
+        }
+        $staffNotifications->permission('services.manage', 'follow_up.contact.submitted', 'follow_up_task', $task, 'Contact follow-up', 'website contact request', route('staff.follow-up'));
 
         if (! $r->expectsJson()) {
             $previous = url()->previous() ?: url('/');

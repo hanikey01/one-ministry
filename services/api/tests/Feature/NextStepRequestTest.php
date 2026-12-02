@@ -22,6 +22,8 @@ class NextStepRequestTest extends TestCase
             ->assertRedirect(route('member.next-steps'));
         $this->assertDatabaseHas('follow_up_tasks', ['kind' => 'next_step', 'request_key' => 'baptism', 'status' => 'open']);
         $this->assertDatabaseCount('follow_up_tasks', 1);
+        $this->assertDatabaseHas('notification_events', ['event_type' => 'follow_up.request.acknowledged']);
+        $this->assertDatabaseHas('notification_deliveries', ['template_key' => 'follow_up_acknowledgement', 'recipient_address' => $member->email]);
 
         $this->actingAs($member)->from('/member/next-steps')->post('/member/next-steps', ['type' => 'baptism', 'consent_to_contact' => true])
             ->assertRedirect('/member/next-steps')->assertSessionHasErrors('type');

@@ -7,10 +7,12 @@ use Illuminate\Support\Str;
 
 class DonationConfirmationService
 {
+    public function __construct(private readonly ReceiptService $receipts) {}
+
     public function apply(string $provider, array $event): string
     {
-        return DB::transaction(function () use ($provider, $event): string {
-            if (DB::table('payment_events')->where('provider', $provider)->where('provider_event_id', $event['event_id'])->exists()) return 'already_processed';
+        $outcome = DB::transaction(function () use ($provider, $event): array {
+            if (DB::table('payment_events')->where('provider', $provider)->where('provider_event_id', $event['event_id'])->exists()) return ['result' => 'already_processed', 'donation_id' => null];
             $donation = filled($event['donation_id'] ?? null) ? DB::table('donations')->where('id', $event['donation_id'])->orWhere('internal_reference',$event['donation_id'])->lockForUpdate()->first() : null;
             if (! $donation && filled($event['provider_reference'] ?? null)) $donation = DB::table('donations')->where('internal_reference', $event['provider_reference'])->orWhere('provider_reference', $event['provider_reference'])->lockForUpdate()->first();
             $result = 'recorded';
@@ -43,7 +45,9 @@ class DonationConfirmationService
                 'payload' => json_encode($event['payload'] ?? [], JSON_THROW_ON_ERROR), 'processing_result' => $result,
                 'occurred_at' => $event['occurred_at'] ?? now(), 'received_at' => now(), 'created_at' => now(),
             ]);
-            return $result;
+            return ['result' => $result, 'donation_id' => $donation?->id];
         });
+        if ($outcome['result'] === 'confirmed' && $outcome['donation_id']) $this->receipts->issueForDonation($outcome['donation_id']);
+        return $outcome['result'];
     }
 }

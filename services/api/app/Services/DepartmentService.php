@@ -14,7 +14,7 @@ class DepartmentService
     public const COORDINATOR = 'coordinator';
     public const EXECUTIVE = 'executive';
 
-    public function __construct(private PermissionChecker $permissions) {}
+    public function __construct(private PermissionChecker $permissions, private StaffNotificationService $staffNotifications, private NotificationDispatcher $notifications) {}
 
     public function canSeeAny(User $user): bool
     {
@@ -85,6 +85,7 @@ class DepartmentService
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $this->audit($user, 'department.join_requested', $departmentId, ['request_id' => $id], $ip);
+        $this->staffNotifications->department($departmentId, 'department.join.requested', 'department_join_request', $id, 'Department join request', 'department join request', route('staff.departments.show', $departmentId));
     }
 
     public function reviewRequest(string $departmentId, string $requestId, string $status, User $actor, ?string $ip): void
@@ -112,6 +113,19 @@ class DepartmentService
             }
             $this->audit($actor, 'department.join_reviewed', $departmentId, ['request_id' => $requestId, 'status' => $status], $ip);
         });
+        $request = DB::table('department_join_requests')->where('id', $requestId)->first();
+        $person = $request ? DB::table('people')->where('id', $request->person_id)->first() : null;
+        $department = DB::table('departments')->where('id', $departmentId)->first();
+        if ($person?->email && $department) {
+            $name = trim(($person->preferred_name ?: $person->first_name).' '.($person->last_name ?? ''));
+            $this->notifications->email(
+                eventType: 'department.join.'.$status, idempotencyKey: 'department-join-decision:'.$requestId,
+                templateKey: 'request_status_update', recipient: $person->email,
+                variables: ['member_name' => $name, 'request_name' => $department->name.' join request', 'decision' => $status, 'action_url' => route('member.departments')],
+                recipientName: $name, recipientUserId: $person->user_id,
+                subjectType: 'department_join_request', subjectId: $requestId, actionText: 'View departments',
+            );
+        }
     }
 
     public function withdrawRequest(string $departmentId, User $user, ?string $ip): void

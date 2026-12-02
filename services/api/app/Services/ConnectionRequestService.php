@@ -11,6 +11,8 @@ use Illuminate\Validation\ValidationException;
 /** Handles public and member connection requests without creating an account for a guest. */
 class ConnectionRequestService
 {
+    public function __construct(private readonly NotificationDispatcher $notifications, private readonly StaffNotificationService $staffNotifications) {}
+
     /** @param array{first_name?: string, last_name?: string|null, email?: string, phone?: string|null, consent_to_contact?: bool} $contact */
     public function person(Request $request, array $contact = []): object
     {
@@ -102,13 +104,15 @@ class ConnectionRequestService
 
     public function submitPrayer(Request $request, object $person, array $data): void
     {
+        $prayerId = (string) Str::uuid();
         DB::table('prayer_requests')->insert([
-            'id' => (string) Str::uuid(), 'person_id' => $person->id, 'user_id' => $request->user()?->id,
+            'id' => $prayerId, 'person_id' => $person->id, 'user_id' => $request->user()?->id,
             'prayer_text_encrypted' => Crypt::encryptString(trim($data['prayer_text'])),
             'visibility' => 'prayer_team', 'consent_to_contact' => (bool) ($data['consent_to_contact'] ?? false),
             'status' => 'received', 'created_at' => now(), 'updated_at' => now(),
         ]);
         $this->audit($request, 'prayer.request_submitted', 'prayer_requests', $person->id, ['source' => $request->user() ? 'member' : 'guest']);
+        $this->staffNotifications->permission('prayer.read', 'prayer.submitted', 'prayer_request', $prayerId, 'Prayer request review', 'prayer request', route('staff.prayer-requests'));
     }
 
     public function submitNextStep(Request $request, object $person, string $type): bool
@@ -120,12 +124,23 @@ class ConnectionRequestService
         }
 
         $label = DB::table('next_step_options')->where('key', $type)->value('label');
+        $taskId = (string) Str::uuid();
         DB::table('follow_up_tasks')->insert([
-            'id' => (string) Str::uuid(), 'person_id' => $person->id, 'kind' => 'next_step', 'request_key' => $type,
+            'id' => $taskId, 'person_id' => $person->id, 'kind' => 'next_step', 'request_key' => $type,
             'status' => 'open', 'summary' => 'Next Step request: '.$label, 'due_at' => now()->addDays(3),
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $this->audit($request, 'next_step.request_submitted', 'follow_up_tasks', $person->id, ['type' => $type, 'source' => $request->user() ? 'member' : 'guest']);
+        if ($person->email) {
+            $name = trim(($person->preferred_name ?: $person->first_name).' '.($person->last_name ?? ''));
+            $this->notifications->email(
+                eventType: 'follow_up.request.acknowledged', idempotencyKey: 'follow-up-acknowledgement:'.$taskId,
+                templateKey: 'follow_up_acknowledgement', recipient: $person->email,
+                variables: ['member_name' => $name, 'request_name' => $label ?: 'next-step'], recipientName: $name,
+                recipientUserId: $person->user_id, subjectType: 'follow_up_task', subjectId: $taskId,
+            );
+        }
+        $this->staffNotifications->permission('services.manage', 'follow_up.request.submitted', 'follow_up_task', $taskId, 'Follow-up request', 'next-step request', route('staff.follow-up'));
 
         return true;
     }

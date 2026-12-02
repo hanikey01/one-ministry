@@ -82,6 +82,12 @@ Schedule this cron job once per minute using the PHP binary selected by the host
 
 The baseline queue driver is database-backed. Optional queued work may run through a host cron command on hosts that cannot keep a worker alive; short, non-sensitive work may use documented synchronous fallback. The system-health page must show stale scheduler activity, failed jobs, mail configuration, writable storage, and missing optional providers. Do not place `.env`, backups, or private uploaded files in a public web directory.
 
+The Laravel scheduler runs `notifications:process --limit=50` every minute and service-reminder discovery every five minutes. Notification processing claims a bounded batch from the database outbox, retries failures with backoff up to the recorded attempt limit, and recovers stale claims. Operators review failed deliveries and use the explicit retry action in Staff → Email after correcting the provider or template. The primary submission remains durable even when notification delivery fails.
+
+The scheduler also runs `notifications:escalate-overdue-follow-ups` hourly. The command compares absolute database timestamps, so the server timezone does not change whether work is overdue; its due-date-derived idempotency key prevents repeated escalation for the same due-date revision. Failed capacity rehearsals and degraded/offline playback probes enqueue operational alerts for authorized service staff.
+
+To enable Web Push, run `php artisan notifications:generate-vapid-keys` once per installation and store the resulting public/private keys with `WEB_PUSH_VAPID_SUBJECT` in the deployment environment. Never commit the private key. Web Push requires HTTPS outside localhost and host egress to browser push endpoints. `ministry:doctor` reports partial VAPID configuration as a failure. Email must remain configured and monitored because it is the fallback channel.
+
 Run `php artisan ministry:doctor --profile=shared --json` after configuration. This profile accepts database or synchronous queue/cache fallbacks and does not require Redis. It verifies a recent scheduler heartbeat written by `ministry:record-scheduler-heartbeat`, which is scheduled every minute. Use `--strict` before release to turn unresolved shared-host warnings into failures.
 
 ### 6.3 Source-mounted local development

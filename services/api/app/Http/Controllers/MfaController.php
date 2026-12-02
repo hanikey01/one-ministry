@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AccountSecurityNotificationService;
 use App\Services\MfaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,11 +20,12 @@ class MfaController extends Controller
         return response()->json(['data' => $mfa->begin($request->user())]);
     }
 
-    public function enable(Request $request, MfaService $mfa): JsonResponse
+    public function enable(Request $request, MfaService $mfa, AccountSecurityNotificationService $notifications): JsonResponse
     {
         $data = $request->validate(['code' => ['required', 'string']]);
         $codes = $mfa->enable($request->user(), $data['code']);
         $request->session()->put('mfa_verified_at', now()->timestamp);
+        $notifications->changed($request->user(), 'Two-factor authentication was enabled for your account', 'mfa-enabled');
 
         return response()->json(['data' => ['recovery_codes' => $codes]]);
     }

@@ -7,6 +7,7 @@ use App\Services\ConnectionRequestService;
 use App\Services\DepartmentService;
 use App\Services\ModuleAvailability;
 use App\Support\MinistryTerminology;
+use App\Support\AddressCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -133,6 +134,7 @@ class MemberWorkspaceController extends Controller
             'person' => $person,
             'preferences' => $view === 'member.profile' ? DB::table('notification_preferences')->where('person_id', $person->id)->first() : null,
             'birthday' => $view === 'member.profile' && $person->birthday ? CarbonImmutable::parse($person->birthday) : null,
+            'countries' => $view === 'member.profile' ? app(AddressCatalog::class)->countries() : [],
             'departments' => $departments, 'pendingDepartments' => $pendingDepartments, 'events' => $events, 'donations' => $donations,
             'attendance' => $attendance, 'journeyOptions' => $journeyOptions, 'prayers' => $prayers,
             'nextEvent' => $events->first(),
@@ -211,6 +213,12 @@ class MemberWorkspaceController extends Controller
             'last_name' => ['nullable', 'string', 'max:100'],
             'email' => ['nullable', 'email', 'max:254'],
             'phone' => ['nullable', 'string', 'max:40'],
+            'address_line_1' => ['nullable', 'string', 'max:255'],
+            'address_line_2' => ['nullable', 'string', 'max:255'],
+            'locality' => ['nullable', 'string', 'max:160'],
+            'region_name' => ['nullable', 'string', 'max:160'],
+            'postal_code' => ['nullable', 'string', 'max:32'],
+            'country_code' => ['nullable', 'string', Rule::in(array_keys(app(AddressCatalog::class)->countries()))],
             'consent_to_contact' => ['nullable', 'boolean'],
             'birthday_month' => ['required', 'integer', 'between:1,12'],
             'birthday_day' => ['required', 'integer', 'between:1,31'],
@@ -224,6 +232,11 @@ class MemberWorkspaceController extends Controller
             $profile['profile_image_path'] = $newProfileImagePath;
         }
         unset($profile['profile_image']);
+        $hasAddress = collect(['address_line_1', 'address_line_2', 'locality', 'region_name', 'postal_code', 'country_code'])->contains(fn ($field) => filled($profile[$field] ?? null));
+        if ($hasAddress && (blank($profile['address_line_1'] ?? null) || blank($profile['locality'] ?? null) || blank($profile['country_code'] ?? null))) {
+            throw ValidationException::withMessages(['address_line_1' => 'Street address, city or locality, and country are required when saving an address.']);
+        }
+        $profile['country_name'] = app(AddressCatalog::class)->countryName($profile['country_code'] ?? null);
         $month = (int) $profile['birthday_month'];
         $day = (int) $profile['birthday_day'];
         if (! checkdate($month, $day, 2000)) {

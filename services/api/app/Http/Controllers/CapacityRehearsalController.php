@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ServiceOccurrence;
+use App\Services\StaffNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,7 @@ class CapacityRehearsalController extends Controller
         return response()->json(['data' => $this->present(DB::table('service_capacity_rehearsals')->find($rehearsal))]);
     }
 
-    public function complete(Request $request, ServiceOccurrence $service, string $rehearsal): JsonResponse
+    public function complete(Request $request, ServiceOccurrence $service, string $rehearsal, StaffNotificationService $notifications): JsonResponse
     {
         $record = $this->record($service, $rehearsal);
         abort_unless($record->status === 'running', 409, 'Only a running rehearsal can be completed.');
@@ -68,6 +69,9 @@ class CapacityRehearsalController extends Controller
             DB::table('service_capacity_rehearsals')->where('id', $rehearsal)->where('status', 'running')->update([...$data, 'status' => $status, 'completed_by' => $request->user()->id, 'completed_at' => now(), 'updated_at' => now()]);
             $this->audit($request, 'capacity_rehearsal.completed', $rehearsal, ['status' => $status, 'criteria' => $criteria]);
         });
+        if ($status === 'failed') {
+            $notifications->operational('services.manage', 'operations.capacity_rehearsal.failed', 'service_capacity_rehearsal', $rehearsal, 'Service capacity rehearsal', 'a failed result', route('staff.services.show', $service));
+        }
 
         return response()->json(['data' => $this->present(DB::table('service_capacity_rehearsals')->find($rehearsal))]);
     }

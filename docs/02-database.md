@@ -66,6 +66,12 @@ Staff invitations use `staff_invitations(id uuid PK, email varchar(254), name va
 
 ## 3. Key record definitions
 
+### 3.0 Notification outbox and delivery history
+
+`notification_events` is the installation-local durable handoff for operational and transactional messages. Each event has a stable event type, purpose, unique idempotency key, optional subject reference, privacy-safe context only, state, and completion time. Sensitive form bodies, prayer text, care notes, financial details, secrets, and protected action tokens are not stored in event context.
+
+`notification_deliveries` stores one channel/address attempt stream per event. It records the current recipient address and optional user link, template key, encrypted template variables, bounded attempt count, next available attempt, safe failure code, sent time, and optional source-record reference. The event/channel/address key is unique so a user holding multiple qualifying roles receives one delivery. Recipient resolution uses current active permission grants and exact installation or resource scope before enqueueing. Delivery failures are operator-visible and explicitly retryable; retry never repeats the original domain submission.
+
 ### 2.2 Email delivery
 
 `email_delivery_settings` is a singleton installation record. It stores the active provider choice, enabled state, sender address/name, SMTP connection metadata, and the timestamp/outcome of the latest operator test. SMTP passwords and provider keys are encrypted before storage and are never returned to staff screens or copied into audit payloads. The supported portable choices are the hosting sendmail service, custom SMTP, Resend, Postmark, SendGrid, Mailgun, Brevo, Google Workspace/Gmail, Amazon SES SMTP, and Zoho SMTP. A provider must have a valid sender and complete connection details before activation.
@@ -171,4 +177,8 @@ Guest intake records use `people.id` as their CRM filing key when the supplied n
 # Digital school extension
 
 The digital school uses installation-local records: `school_courses`, `school_course_modules`, `school_lessons`, `school_enrollments`, `school_lesson_progress`, `school_assessments`, `school_assessment_questions`, `school_assessment_attempts`, `school_live_classes`, `school_certificates`, and `school_course_instructors`. A person can have one enrollment per course. A completed enrollment may have a historical certificate chain: a revoked certificate is retained with its reason, actor, and public verification state; a replacement certificate links to the credential it supersedes. Course instructor assignments give staff with `school.instruct` read/instructor access only to explicitly assigned courses. Live classes may reference a platform meeting or an approved external URL.
+
+`people` stores an optional structured private address (`address_line_1`, `address_line_2`, `locality`, `region_name`, `postal_code`, ISO `country_code`, and display `country_name`). Address changes are audited by field name without copying address values into the audit payload.
+
+`web_push_subscriptions` belongs to a local user account. Its endpoint is represented by a SHA-256 lookup hash while the complete browser subscription, including capability endpoint and encryption keys, is encrypted at rest. Revocation is soft and expired endpoints are retired automatically. Push deliveries reuse `notification_events` and `notification_deliveries` with channel `web_push`; the delivery address is the local subscription UUID, never the capability URL.
 

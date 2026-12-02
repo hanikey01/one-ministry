@@ -338,6 +338,62 @@ const initializeViewerTimes = () => {
     document.querySelectorAll('[data-viewer-timezone-input]').forEach((input) => { input.value = detectedTimezone; });
 };
 
+const initializeWebPush = () => {
+    const panel = document.querySelector('[data-web-push]');
+    if (!panel || panel.dataset.webPushReady === 'true') return;
+    panel.dataset.webPushReady = 'true';
+    const button = panel.querySelector('[data-web-push-toggle]');
+    const status = panel.querySelector('[data-web-push-status]');
+    if (!button || !status) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        button.disabled = true; status.textContent = 'This browser does not support Web Push.'; return;
+    }
+    const decodeKey = (value) => {
+        const padding = '='.repeat((4 - value.length % 4) % 4);
+        const raw = atob((value + padding).replaceAll('-', '+').replaceAll('_', '/'));
+        return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+    };
+    const request = async (url, options = {}) => {
+        const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}) }, ...options });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.message || 'Browser notification settings could not be saved.');
+        return result.data || {};
+    };
+    const sync = async () => {
+        const registration = await navigator.serviceWorker.register('/service-worker.js', { scope: '/' });
+        const current = await registration.pushManager.getSubscription();
+        const server = await request(panel.dataset.statusUrl);
+        panel.dataset.publicKey = server.public_key || '';
+        button.disabled = !server.configured;
+        button.textContent = current ? 'Turn off browser notifications' : 'Turn on browser notifications';
+        status.textContent = !server.configured ? 'Web Push has not been configured by the ministry administrator.' : current ? 'Browser notifications are enabled on this device.' : 'Browser notifications are off on this device.';
+        panel.dataset.subscribed = current ? 'true' : 'false';
+        return { registration, current };
+    };
+    addPageListener(button, 'click', async () => {
+        button.disabled = true;
+        try {
+            const { registration, current } = await sync();
+            if (current) {
+                await request(panel.dataset.destroyUrl, { method: 'DELETE', body: JSON.stringify({ endpoint: current.endpoint }) });
+                await current.unsubscribe();
+            } else {
+                const permission = await Notification.requestPermission();
+                if (permission !== 'granted') throw new Error('Browser notification permission was not granted.');
+                const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(panel.dataset.publicKey) });
+                const subscriptionData = subscription.toJSON();
+                subscriptionData.contentEncoding = window.PushManager.supportedContentEncodings?.[0] || 'aes128gcm';
+                await request(panel.dataset.storeUrl, { method: 'POST', body: JSON.stringify(subscriptionData) });
+            }
+            await sync();
+        } catch (error) {
+            status.textContent = error instanceof Error ? error.message : 'Browser notifications could not be updated.';
+            button.disabled = false;
+        }
+    });
+    sync().catch((error) => { status.textContent = error instanceof Error ? error.message : 'Browser notification status is unavailable.'; button.disabled = true; });
+};
+
 const initializePage = (force = false) => {
     const pageUrl = window.location.href;
     cleanupPage();
@@ -346,6 +402,7 @@ const initializePage = (force = false) => {
     initializeGalleryLightboxes();
     initializeVideoHeroes();
     initializeViewerTimes();
+    initializeWebPush();
     initializeDismissibleSurfaces();
 
     const appearanceForm = document.querySelector('[data-appearance-settings]');

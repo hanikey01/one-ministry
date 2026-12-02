@@ -6,6 +6,7 @@ use App\Models\MinistrySetting;
 use App\Services\PasswordRecoveryService;
 use App\Services\MemberRegistrationVerificationService;
 use App\Services\PermissionChecker;
+use App\Services\NotificationDispatcher;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -79,12 +80,18 @@ class BrowserAuthController extends Controller
         return ($pending && ($pending['verified'] ?? false)) ? view('auth.register-complete', ['settings' => MinistrySetting::findOrFail(MinistrySetting::SINGLETON_ID), 'pending' => $pending]) : to_route('register');
     }
 
-    public function registerCompleteStore(Request $request, MemberRegistrationVerificationService $verification): RedirectResponse
+    public function registerCompleteStore(Request $request, MemberRegistrationVerificationService $verification, NotificationDispatcher $notifications): RedirectResponse
     {
         $pending = $request->session()->get('member_registration');
         if (! $pending || ! ($pending['verified'] ?? false)) return to_route('register');
         $data = $request->validate(['password' => ['required', 'string', 'min:12', 'confirmed'], 'terms' => ['accepted']]);
         $user = $verification->complete($pending['id'], $pending['name'], $pending['email'], $data['password'], $request->ip());
+        $notifications->email(
+            eventType: 'member.account.welcomed', idempotencyKey: 'member-welcome:'.$user->id,
+            templateKey: 'member_welcome', recipient: $user->email,
+            variables: ['member_name' => $user->name], recipientName: $user->name, recipientUserId: $user->id,
+            subjectType: 'user', subjectId: $user->id,
+        );
         $request->session()->forget('member_registration');
         Auth::login($user);
         $request->session()->regenerate();

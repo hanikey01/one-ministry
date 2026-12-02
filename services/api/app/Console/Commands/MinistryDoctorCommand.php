@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\EmailDeliverySettingsService;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -98,10 +99,19 @@ class MinistryDoctorCommand extends Command
         $heartbeatFresh = $heartbeat !== null && $heartbeat->greaterThan(now()->subMinutes(5));
         $add('scheduler', $heartbeatFresh ? 'pass' : ($shared ? 'warn' : 'fail'), $heartbeatFresh ? 'Scheduler heartbeat is recent.' : 'Configure host cron to run php artisan schedule:run every minute, then wait for a heartbeat.');
 
-        $mail = (string) config('mail.default');
-        $mailReady = ! in_array($mail, ['', 'log', 'array'], true);
+        try {
+            $mailReady = app(EmailDeliverySettingsService::class)->active();
+        } catch (\Throwable) {
+            $mailReady = false;
+        }
         $add('mail', $mailReady ? 'pass' : ($production ? 'fail' : 'warn'),
-            $mailReady ? 'A mail transport is configured; send a test message before launch.' : 'Configure a real mail transport before account email flows or production launch.');
+            $mailReady ? 'The installation-owned email delivery connection is active; send a test message before launch.' : 'Configure and activate installation-owned email delivery before account email flows or production launch.');
+
+        $pushValues = collect(config('ministry.web_push', []))->filter(fn ($value) => filled($value));
+        $pushConfigured = $pushValues->count() === 3;
+        $pushPartial = $pushValues->isNotEmpty() && ! $pushConfigured;
+        $add('web_push', $pushPartial ? 'fail' : ($pushConfigured ? 'pass' : 'warn'),
+            $pushPartial ? 'Configure the VAPID subject, public key, and private key together.' : ($pushConfigured ? 'Installation-owned Web Push credentials are configured.' : 'Web Push is optional; run notifications:generate-vapid-keys to enable it after email delivery is verified.'));
 
         $bucket = (string) config('filesystems.disks.s3.bucket');
         $privateStore = config('filesystems.default') === 's3' && $bucket !== '' && (string) config('filesystems.disks.s3.key') !== '' && (string) config('filesystems.disks.s3.secret') !== '' && (string) config('filesystems.disks.s3.region') !== '';

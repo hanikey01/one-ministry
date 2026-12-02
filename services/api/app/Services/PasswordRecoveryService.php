@@ -11,7 +11,10 @@ use Illuminate\Validation\ValidationException;
 
 class PasswordRecoveryService
 {
-    public function __construct(private readonly EmailTemplateService $templates) {}
+    public function __construct(
+        private readonly EmailTemplateService $templates,
+        private readonly AccountSecurityNotificationService $securityNotifications,
+    ) {}
 
     public function request(string $email): void
     {
@@ -59,6 +62,10 @@ class PasswordRecoveryService
                 'changes_json' => '{}', 'ip_address' => $ip, 'created_at' => now(),
             ]);
         });
+        $user = User::query()->where('email', $email)->first();
+        if ($user) {
+            $this->securityNotifications->changed($user, 'Your password was changed and other signed-in sessions were ended', 'password:'.hash('sha256', $token));
+        }
     }
 
 }

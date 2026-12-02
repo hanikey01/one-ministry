@@ -54,6 +54,8 @@ class MemberRegistrationVerificationTest extends TestCase
 
         $this->assertDatabaseHas('users', ['email' => 'new@example.org']);
         $this->assertDatabaseMissing('member_registration_verifications', ['id' => $id]);
+        $this->assertDatabaseHas('notification_events', ['event_type' => 'member.account.welcomed']);
+        $this->assertDatabaseHas('notification_deliveries', ['template_key' => 'member_welcome', 'recipient_address' => 'new@example.org']);
     }
 
     public function test_incorrect_code_does_not_create_an_account(): void

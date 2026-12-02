@@ -1,5 +1,13 @@
 # 09 — Decisions and Open Questions
 
+### D-061 — Durable permission-scoped notification delivery
+
+**Decision:** Transactional and operational notifications use an installation-local database outbox and delivery history. Events have idempotency keys; per-recipient template variables are encrypted; permission audiences resolve from current active grants and exact resource scope; recipients are deduplicated by normalized address. Important failures retain bounded safe codes, exponential retry timing, and a staff-visible manual retry. Delivery failure never rolls back or discards the originating user submission. Host cron plus the database remains the portable baseline, with a bounded immediate attempt permitted for time-sensitive reminders.
+
+**Reason:** Explicit user direction, 2026-12-02. Direct controller mail calls and silent template/SMTP failures do not provide reliable recovery, scoped routing, or shared-hosting observability.
+
+**Status:** Core outbox, email and Web Push delivery processors, encrypted per-browser subscription lifecycle, permission recipient resolver, staff history/retry, timezone-safe service reminders, transactional templates, event lifecycle notices, privacy-safe request routing, assignment/escalation, account security, school, and operational failure alerts are implemented in source. Email remains the mandatory fallback and database-backed reliability verification remains a production release gate.
+
 ### D-047 - Domain-neutral, brief-driven AI page design
 
 Accepted by user direction, 2026-11-16. Full-page AI design is not restricted to ministry-specific page types, templates, or visual patterns. It may design any legitimate public page described by authorized staff, including business, product, event, campaign, portfolio, publication, directory, service, community, documentation, and experimental pages. The model derives the visitor journey and section composition from the brief while retaining factual accuracy, approved-media boundaries, sandbox restrictions, responsive requirements, staff review, and separate save/publish actions. Content depth guides completeness without selecting a template: concise normally produces 3-6 sections, balanced 5-10, and detailed 7-12, with an explicit single-section brief permitted. Planning may use up to 6,000 output tokens and each generated or revised visual section up to 12,000 when the configured model supports it. Editor document limits and authenticated generation advancement are sized for those richer proposals.

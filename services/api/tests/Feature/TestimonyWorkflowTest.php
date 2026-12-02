@@ -27,6 +27,10 @@ class TestimonyWorkflowTest extends TestCase
         $this->actingAs($admin)->patch('/staff/testimonies/'.$testimony->id.'/review',['action'=>'publish'])->assertRedirect(route('staff.testimonies'));
         $this->get('/testimonies/'.$testimony->slug)->assertOk()->assertSee('A new beginning');
         $this->assertDatabaseHas('audit_events',['action'=>'testimony.published','subject_id'=>$testimony->id]);
+        $this->assertDatabaseHas('notification_events',['event_type'=>'testimony.published','subject_id'=>$testimony->id]);
+        $this->assertDatabaseHas('notification_deliveries',['template_key'=>'testimony_published']);
+        $this->actingAs($admin)->patch('/staff/testimonies/'.$testimony->id.'/review',['action'=>'publish'])->assertStatus(409);
+        $this->assertDatabaseCount('notification_deliveries', 1);
     }
 
     public function test_member_cannot_withdraw_another_members_testimony(): void

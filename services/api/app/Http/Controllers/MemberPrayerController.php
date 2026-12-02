@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\StaffNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -25,22 +26,24 @@ class MemberPrayerController extends Controller
         return response()->json(['data' => $items]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, StaffNotificationService $staffNotifications): JsonResponse
     {
         $data = $request->validate(['prayer_text' => ['required', 'string', 'max:4000'], 'consent_to_contact' => ['required', 'boolean']]);
         $person = DB::table('people')->where('user_id', $request->user()->id)->first();
         abort_unless($person, 422, 'Complete your member profile before submitting a prayer request.');
         $id = (string) Str::uuid();
         DB::table('prayer_requests')->insert(['id' => $id, 'person_id' => $person->id, 'user_id' => $request->user()->id, 'prayer_text_encrypted' => Crypt::encryptString(trim($data['prayer_text'])), 'visibility' => 'prayer_team', 'consent_to_contact' => $data['consent_to_contact'], 'status' => 'received', 'created_at' => now(), 'updated_at' => now()]);
+        $staffNotifications->permission('prayer.read', 'prayer.submitted', 'prayer_request', $id, 'Prayer request review', 'prayer request', route('staff.prayer-requests'));
 
         return response()->json(['data' => ['id' => $id, 'status' => 'received']], 201);
     }
 
-    public function requestRemoval(Request $request, string $prayer): JsonResponse
+    public function requestRemoval(Request $request, string $prayer, StaffNotificationService $staffNotifications): JsonResponse
     {
         $query = DB::table('prayer_requests')->where('id', $prayer)->where('user_id', $request->user()->id);
         abort_unless($query->exists(), 404);
         $query->update(['status' => 'removal_requested', 'removal_requested_at' => now(), 'updated_at' => now()]);
+        $staffNotifications->permission('prayer.read', 'prayer.removal_requested', 'prayer_request', $prayer, 'Prayer removal request', 'prayer request', route('staff.prayer-requests'));
 
         return response()->json(['data' => ['id' => $prayer, 'status' => 'removal_requested']]);
     }

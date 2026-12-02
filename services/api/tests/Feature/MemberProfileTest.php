@@ -96,4 +96,18 @@ class MemberProfileTest extends TestCase
             ->assertDontSee('birthday_public_recognition');
     }
 
+    public function test_member_can_save_a_structured_private_address(): void
+    {
+        $member = User::factory()->create(['name' => 'Ada Lovelace']);
+
+        $this->actingAs($member)->put('/member', [
+            'first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => $member->email,
+            'birthday_month' => 12, 'birthday_day' => 10,
+            'address_line_1' => '12 Unity Avenue', 'address_line_2' => 'Apartment 4',
+            'locality' => 'Lagos', 'region_name' => 'Lagos', 'postal_code' => '100001', 'country_code' => 'NG',
+        ])->assertRedirect(route('member.profile'));
+
+        $this->assertDatabaseHas('people', ['user_id' => $member->id, 'address_line_1' => '12 Unity Avenue', 'locality' => 'Lagos', 'country_code' => 'NG', 'country_name' => 'Nigeria']);
+    }
+
 }

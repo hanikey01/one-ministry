@@ -9,8 +9,11 @@ use App\Models\MinistrySetting;
 use App\Models\ServiceOccurrence;
 use App\Models\User;
 use App\Services\AdministrationService;
+use App\Services\AccountSecurityNotificationService;
+use App\Services\AssignmentNotificationService;
 use App\Services\EmailDeliverySettingsService;
 use App\Services\EmailVerificationService;
+use App\Services\EventNotificationService;
 use App\Services\LiveStreamService;
 use App\Services\MfaService;
 use App\Services\ModuleAvailability;
@@ -20,6 +23,7 @@ use App\Services\StaffInvitationService;
 use App\Services\StaffRoleAssignmentService;
 use App\Services\ZoomVideoSdkSettingsService;
 use App\Support\RoleCatalog;
+use App\Support\AddressCatalog;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -128,16 +132,43 @@ class StaffWorkspaceController extends Controller
         abort_unless($record, 404);
         $departments = DB::table('department_memberships')->join('departments', 'departments.id', '=', 'department_memberships.department_id')->where('department_memberships.person_id', $person)->where('department_memberships.status', 'active')->get(['departments.name', 'department_memberships.role']);
         $followUp = DB::table('follow_up_tasks')->where('person_id', $person)->latest()->limit(25)->get();
+        DB::table('audit_events')->insert([
+            'id' => (string) Str::uuid(), 'actor_user_id' => $request->user()->id,
+            'action' => 'people.person_viewed', 'subject_type' => 'people', 'subject_id' => $person,
+            'changes_json' => '{}', 'ip_address' => $request->ip(), 'created_at' => now(),
+        ]);
 
-        return view('staff.person', compact('settings', 'record', 'departments', 'followUp') + ['user' => $request->user()]);
+        return view('staff.person', compact('settings', 'record', 'departments', 'followUp') + ['user' => $request->user(), 'countries' => app(AddressCatalog::class)->countries()]);
     }
 
     public function updatePersonPage(Request $request, string $person): RedirectResponse
     {
-        $data = $request->validate(['first_name' => ['required', 'string', 'max:100'], 'last_name' => ['nullable', 'string', 'max:100'], 'email' => ['nullable', 'email', 'max:254'], 'phone' => ['nullable', 'string', 'max:40']]);
+        $data = $request->validate([
+            'first_name' => ['required', 'string', 'max:100'], 'last_name' => ['nullable', 'string', 'max:100'],
+            'email' => ['nullable', 'email', 'max:254'], 'phone' => ['nullable', 'string', 'max:40'],
+            'address_line_1' => ['nullable', 'string', 'max:255'], 'address_line_2' => ['nullable', 'string', 'max:255'],
+            'locality' => ['nullable', 'string', 'max:160'], 'region_name' => ['nullable', 'string', 'max:160'],
+            'postal_code' => ['nullable', 'string', 'max:32'],
+            'country_code' => ['nullable', 'string', Rule::in(array_keys(app(AddressCatalog::class)->countries()))],
+        ]);
+        $hasAddress = collect(['address_line_1', 'address_line_2', 'locality', 'region_name', 'postal_code', 'country_code'])->contains(fn ($field) => filled($data[$field] ?? null));
+        if ($hasAddress && (blank($data['address_line_1'] ?? null) || blank($data['locality'] ?? null) || blank($data['country_code'] ?? null))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['address_line_1' => 'Street address, city or locality, and country are required when saving an address.']);
+        }
+        $data['country_name'] = app(AddressCatalog::class)->countryName($data['country_code'] ?? null);
         $query = DB::table('people')->where('id', $person);
-        abort_unless($query->exists(), 404);
+        $before = $query->first();
+        abort_unless($before, 404);
+        $changes = collect($data)->filter(fn ($value, $field) => (string) ($before->{$field} ?? '') !== (string) ($value ?? ''))->keys()->values()->all();
         $query->update([...$data, 'status' => 'member', 'updated_at' => now()]);
+        if ($changes !== []) {
+            DB::table('audit_events')->insert([
+                'id' => (string) Str::uuid(), 'actor_user_id' => $request->user()->id,
+                'action' => 'people.staff_profile_updated', 'subject_type' => 'people', 'subject_id' => $person,
+                'changes_json' => json_encode(['fields' => $changes], JSON_THROW_ON_ERROR),
+                'ip_address' => $request->ip(), 'created_at' => now(),
+            ]);
+        }
 
         return to_route('staff.people.person', $person)->with('status', 'Person updated.');
     }
@@ -365,7 +396,7 @@ class StaffWorkspaceController extends Controller
         return to_route('staff.events')->with('status', 'Event created.');
     }
 
-    public function updateEvent(Request $request, string $event): RedirectResponse
+    public function updateEvent(Request $request, string $event, EventNotificationService $notifications): RedirectResponse
     {
         $record = DB::table('events')->where('id', $event)->first();
         abort_unless($record, 404);
@@ -385,6 +416,11 @@ class StaffWorkspaceController extends Controller
             $data['registration_deadline'] = null;
         }
         DB::table('events')->where('id', $event)->update([...$data, 'featured' => $request->boolean('featured'), 'registration_open' => $registrationOpen, 'waitlist_enabled' => $registrationOpen && $request->boolean('waitlist_enabled'), 'updated_at' => now()]);
+        $changed = collect(['title', 'starts_at', 'ends_at', 'location', 'online_url'])->contains(fn (string $field) => (string) ($record->{$field} ?? '') !== (string) ($data[$field] ?? ''));
+        if ($changed) {
+            $updated = DB::table('events')->where('id', $event)->first();
+            $notifications->changed($updated, 'The event details have changed. Please review the current time and location below.', (string) now()->getTimestamp());
+        }
 
         return to_route('staff.events')->with('status', 'Event updated.');
     }
@@ -698,7 +734,7 @@ class StaffWorkspaceController extends Controller
         return view('staff.follow-up', compact('settings', 'tasks', 'journeyOptions', 'staff') + ['user' => $request->user()]);
     }
 
-    public function updateFollowUp(Request $request, string $task): RedirectResponse
+    public function updateFollowUp(Request $request, string $task, AssignmentNotificationService $notifications): RedirectResponse
     {
         $data = $request->validate([
             'assigned_to' => ['nullable', 'uuid', 'exists:users,id'],
@@ -706,8 +742,12 @@ class StaffWorkspaceController extends Controller
             'due_at' => ['nullable', 'date'],
         ]);
         $query = DB::table('follow_up_tasks')->where('id', $task);
-        abort_unless($query->exists(), 404);
+        $record = $query->first();
+        abort_unless($record, 404);
         $query->update([...$data, 'completed_at' => in_array($data['status'], ['completed', 'closed_no_contact'], true) ? now() : null, 'updated_at' => now()]);
+        if (($data['assigned_to'] ?? null) && $record->assigned_to !== $data['assigned_to']) {
+            $notifications->assigned($data['assigned_to'], 'follow-up task', $task, 'assigned to you', route('staff.follow-up'), (string) now()->getTimestamp());
+        }
 
         return to_route('staff.follow-up')->with('status', 'Follow-up request updated.');
     }
@@ -887,12 +927,13 @@ class StaffWorkspaceController extends Controller
         return to_route('staff.security')->with('status', 'Add the displayed key to your authenticator app, then enter its current code.');
     }
 
-    public function enableMfa(Request $request, MfaService $mfa): RedirectResponse
+    public function enableMfa(Request $request, MfaService $mfa, AccountSecurityNotificationService $notifications): RedirectResponse
     {
         $data = $request->validate(['code' => ['required', 'digits:6']]);
         $codes = $mfa->enable($request->user(), $data['code']);
         $request->session()->forget('mfa_setup');
         $request->session()->put('mfa_verified_at', now()->timestamp);
+        $notifications->changed($request->user(), 'Two-factor authentication was enabled for your account', 'mfa-enabled');
 
         return to_route('staff.security')->with(['status' => 'Two-factor authentication is enabled for this session.', 'mfa_recovery_codes' => $codes]);
     }

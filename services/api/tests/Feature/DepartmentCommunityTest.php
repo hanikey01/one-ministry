@@ -29,6 +29,7 @@ class DepartmentCommunityTest extends TestCase
         $this->post("/member/departments/{$departmentId}/join-request", ['message' => 'I would like to serve.'])->assertRedirect('/member/departments');
         $requestId = DB::table('department_join_requests')->where('department_id', $departmentId)->value('id');
         $this->assertNotNull($requestId);
+        $this->assertDatabaseHas('notification_events', ['event_type' => 'department.join.requested', 'subject_id' => $requestId]);
         $this->post("/member/departments/{$departmentId}/join-request")->assertSessionHasErrors('department');
         $this->actingAs($admin)->patch("/staff/departments/{$departmentId}/join-requests/{$requestId}", ['status' => 'approved'])->assertRedirect();
         $personId = DB::table('people')->where('user_id', $member->id)->value('id');
@@ -38,6 +39,8 @@ class DepartmentCommunityTest extends TestCase
             'role' => DepartmentService::MEMBER,
             'status' => 'active',
         ]);
+        $this->assertDatabaseHas('notification_events', ['event_type' => 'department.join.approved', 'subject_id' => $requestId]);
+        $this->assertDatabaseHas('notification_deliveries', ['template_key' => 'request_status_update', 'recipient_address' => $member->email]);
         $this->actingAs($member)->get("/member/departments/{$departmentId}")->assertOk()->assertSee('Your membership is active');
     }
 

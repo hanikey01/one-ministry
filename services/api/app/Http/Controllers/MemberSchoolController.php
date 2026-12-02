@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\SchoolNotificationService;
+use App\Services\StaffNotificationService;
 use App\Models\MinistrySetting;
 use App\Services\CertificateQrCode;
 use App\Services\DigitalSchoolService;
@@ -52,7 +54,7 @@ class MemberSchoolController extends Controller
         return view('member.school.show', $this->base($request, $person) + ['course' => $courseRow] + compact('enrollment', 'modules', 'lessons', 'progress', 'assessments', 'questions', 'attempts', 'classes', 'certificate', 'nextLesson', 'previewLessons'));
     }
 
-    public function enroll(Request $request, string $course): RedirectResponse
+    public function enroll(Request $request, string $course, SchoolNotificationService $notifications, StaffNotificationService $staffNotifications): RedirectResponse
     {
         $this->enabled();
         $person = $this->person($request);
@@ -66,10 +68,15 @@ class MemberSchoolController extends Controller
         }
         $status = $courseRow->enrollment_policy === 'approval' ? 'pending' : 'active';
         $existing = DB::table('school_enrollments')->where(['course_id' => $course, 'person_id' => $person->id])->first();
+        $enrollmentId = $existing?->id ?: (string) Str::uuid();
         if ($existing && in_array($existing->status, ['withdrawn', 'declined'], true)) {
             DB::table('school_enrollments')->where('id', $existing->id)->update(['status' => $status, 'progress_percent' => 0, 'enrolled_at' => now(), 'started_at' => $status === 'active' ? now() : null, 'completed_at' => null, 'updated_at' => now()]);
         } elseif (! $existing) {
-            DB::table('school_enrollments')->insert(['id' => (string) Str::uuid(), 'course_id' => $course, 'person_id' => $person->id, 'status' => $status, 'progress_percent' => 0, 'enrolled_at' => now(), 'started_at' => $status === 'active' ? now() : null, 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('school_enrollments')->insert(['id' => $enrollmentId, 'course_id' => $course, 'person_id' => $person->id, 'status' => $status, 'progress_percent' => 0, 'enrolled_at' => now(), 'started_at' => $status === 'active' ? now() : null, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        if (! $existing || in_array($existing->status, ['withdrawn', 'declined'], true)) {
+            $notifications->enrollment($enrollmentId, $status);
+            if ($status === 'pending') $staffNotifications->permission('school.manage', 'school.enrollment.pending', 'school_enrollment', $enrollmentId, 'School enrolment request', 'learner enrolment request', route('staff.school.show', $course));
         }
 
         return back()->with('status', $courseRow->enrollment_policy === 'approval' ? 'Your enrolment request was sent for approval.' : 'You are enrolled. Your learning path is ready.');
