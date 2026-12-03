@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 
 class PageController extends Controller
 {
-    private const RESERVED = ['admin', 'api', 'departments', 'events', 'give', 'login', 'member', 'pages', 'resources', 'service-times', 'setup', 'staff', 'worship', 'books', 'sermons', 'media', 'dashboard-preview'];
+    private const RESERVED = ['admin', 'api', 'departments', 'events', 'give', 'login', 'member', 'pages', 'resources', 'programs', 'setup', 'staff', 'worship', 'books', 'sermons', 'media', 'dashboard-preview'];
 
     public function show(string $slug): JsonResponse
     {

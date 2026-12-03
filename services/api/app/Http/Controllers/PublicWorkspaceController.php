@@ -25,7 +25,7 @@ class PublicWorkspaceController extends Controller
         return $this->view('public.location', compact('location'));
     }
 
-    public function serviceTimes(Request $request): View
+    public function programs(Request $request): View
     {
         $services = DB::table('service_occurrences')
             ->leftJoin('locations', function ($join): void {
@@ -33,34 +33,54 @@ class PublicWorkspaceController extends Controller
                     ->where('locations.is_public', true);
             })
             ->where('service_occurrences.rehearsal_mode', false)
-            ->whereIn('service_occurrences.state', ['scheduled', 'ready', 'live', 'interrupted'])
-            ->where('service_occurrences.starts_at', '>=', now()->subMinutes(30))
+            ->where(function ($query): void {
+                $query->where('service_occurrences.state', 'live')
+                    ->orWhere(function ($upcoming): void {
+                        $upcoming->whereIn('service_occurrences.state', ['scheduled', 'ready'])
+                            ->where(function ($window): void {
+                                $window->where('service_occurrences.starts_at', '>', now())
+                                    ->orWhere(function ($started): void {
+                                        $started->where('service_occurrences.starts_at', '<=', now())
+                                            ->where(function ($ending): void {
+                                                $ending->where('service_occurrences.ends_at', '>', now())
+                                                    ->orWhere(function ($withoutEnd): void {
+                                                        $withoutEnd->whereNull('service_occurrences.ends_at')
+                                                            ->where('service_occurrences.starts_at', '>', now()->subHours(2));
+                                                    });
+                                            });
+                                    });
+                            });
+                    });
+            })
             ->orderBy('service_occurrences.starts_at')
             ->limit(60)
-            ->get(['service_occurrences.id', 'service_occurrences.service_schedule_id', 'service_occurrences.title', 'service_occurrences.service_type', 'service_occurrences.state', 'service_occurrences.starts_at', 'service_occurrences.timezone', 'locations.name as location_name', 'locations.address as location_address']);
+            ->get(['service_occurrences.id', 'service_occurrences.service_schedule_id', 'service_occurrences.title', 'service_occurrences.service_type', 'service_occurrences.state', 'service_occurrences.starts_at', 'service_occurrences.timezone', 'service_occurrences.external_zoom_join_url', 'locations.name as location_name', 'locations.address as location_address']);
 
         $reminders = collect();
-        $remindersAvailable = DB::table('email_delivery_settings')
-            ->where('enabled', true)
-            ->whereNotNull('from_address')
-            ->whereNotNull('from_name')
-            ->whereNotNull('host')
-            ->whereNotNull('port')
-            ->whereNotNull('username')
-            ->whereNotNull('password_encrypted')
-            ->exists();
-        if ($request->user()) {
-            $personId = DB::table('people')->where('user_id', $request->user()->id)->value('id');
-            if ($personId) {
-                $reminders = DB::table('service_reminder_subscriptions')
-                    ->where('person_id', $personId)
-                    ->where('active', true)
-                    ->get()
-                    ->keyBy('id');
+        $remindersAvailable = false;
+        if (config('ministry.public_service_reminders_enabled')) {
+            $remindersAvailable = DB::table('email_delivery_settings')
+                ->where('enabled', true)
+                ->whereNotNull('from_address')
+                ->whereNotNull('from_name')
+                ->whereNotNull('host')
+                ->whereNotNull('port')
+                ->whereNotNull('username')
+                ->whereNotNull('password_encrypted')
+                ->exists();
+            if ($request->user()) {
+                $personId = DB::table('people')->where('user_id', $request->user()->id)->value('id');
+                if ($personId) {
+                    $reminders = DB::table('service_reminder_subscriptions')
+                        ->where('person_id', $personId)
+                        ->where('active', true)
+                        ->get()
+                        ->keyBy('id');
+                }
             }
         }
 
-        return $this->view('public.service-times', compact('services', 'reminders', 'remindersAvailable'));
+        return $this->view('public.programs', compact('services', 'reminders', 'remindersAvailable'));
     }
 
     public function events(): View
@@ -197,7 +217,7 @@ class PublicWorkspaceController extends Controller
         if ($types->contains('locations')) $data['locations'] = Location::query()->where('is_public', true)->orderByDesc('is_primary')->orderBy('name')->limit(3)->get(['id', 'name', 'address']);
         if ($types->contains('announcements')) $data['announcements'] = DB::table('announcements')->where('published', true)->where(fn ($query) => $query->whereNull('publish_at')->orWhere('publish_at', '<=', now()))->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->latest()->limit(3)->get(['id', 'title', 'body']);
         if ($types->contains('departments')) $data['departments'] = DB::table('departments')->where('status', 'active')->where('is_public', true)->orderBy('name')->limit(3)->get(['id', 'name', 'slug', 'description']);
-        if ($types->contains('service_times')) $data['services'] = DB::table('service_occurrences')->leftJoin('locations', 'locations.id', '=', 'service_occurrences.location_id')->where('service_occurrences.rehearsal_mode', false)->whereIn('service_occurrences.state', ['scheduled', 'ready'])->where('service_occurrences.starts_at', '>=', now())->orderBy('service_occurrences.starts_at')->limit(24)->get(['service_occurrences.id', 'service_occurrences.service_schedule_id', 'service_occurrences.title', 'service_occurrences.starts_at', 'service_occurrences.timezone', 'locations.name as location_name'])->unique(fn (object $service): string => $service->service_schedule_id ?: $service->id)->take(3)->values();
+        if ($types->contains('programs')) $data['services'] = DB::table('service_occurrences')->leftJoin('locations', 'locations.id', '=', 'service_occurrences.location_id')->where('service_occurrences.rehearsal_mode', false)->whereIn('service_occurrences.state', ['scheduled', 'ready'])->where('service_occurrences.starts_at', '>=', now())->orderBy('service_occurrences.starts_at')->limit(24)->get(['service_occurrences.id', 'service_occurrences.service_schedule_id', 'service_occurrences.title', 'service_occurrences.starts_at', 'service_occurrences.timezone', 'locations.name as location_name'])->unique(fn (object $service): string => $service->service_schedule_id ?: $service->id)->take(3)->values();
         if ($types->contains('live_service') && in_array('digital_church', $features, true)) $data['liveService'] = DB::table('service_occurrences')->where('rehearsal_mode', false)->whereIn('state', ['live', 'interrupted'])->orderByDesc('starts_at')->first(['id', 'title', 'state']);
         if ($types->contains('giving') && in_array('giving', $features, true)) $data['funds'] = DB::table('giving_funds')->where('active', true)->orderBy('name')->limit(3)->get(['id', 'name', 'description']);
 

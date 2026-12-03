@@ -7,6 +7,8 @@ use App\Models\User;
 use App\Services\EmailDeliverySettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
 use Tests\TestCase;
 
 class EmailWorkspaceTest extends TestCase
@@ -59,6 +61,48 @@ class EmailWorkspaceTest extends TestCase
         $this->actingAs($admin)->post('/staff/email/delivery/test', ['test_email' => 'admin@example.org'])->assertRedirect(route('staff.email'));
         $this->assertDatabaseHas('email_delivery_settings', ['last_test_status' => 'succeeded']);
         $this->assertDatabaseHas('audit_events', ['action' => 'email_delivery.tested']);
+    }
+
+    public function test_failed_delivery_test_returns_a_safe_inline_error(): void
+    {
+        $admin = $this->install();
+        $delivery = $this->mock(EmailDeliverySettingsService::class);
+        $delivery->shouldReceive('test')->once()->andThrow(ValidationException::withMessages([
+            'test_email' => 'The mail server rejected the login details. Check the username and password or API key.',
+        ]));
+
+        $this->actingAs($admin)->post('/staff/email/delivery/test', ['test_email' => 'admin@example.org'])
+            ->assertRedirect(route('staff.email'))
+            ->assertSessionHasErrors('test_email');
+    }
+
+    public function test_failed_template_test_returns_to_the_email_workspace(): void
+    {
+        $admin = $this->install();
+        $delivery = $this->mock(EmailDeliverySettingsService::class);
+        $delivery->shouldReceive('sendHtml')->once()->andThrow(new RuntimeException('SMTP secret from provider'));
+
+        $this->actingAs($admin)->post('/staff/email/templates/password_reset/test', ['test_email' => 'admin@example.org'])
+            ->assertRedirect(route('staff.email', ['template' => 'password_reset']))
+            ->assertSessionHasErrors(['test_email' => 'The template test could not be sent. Check the email connection and try again.']);
+    }
+
+    public function test_failed_staff_verification_shows_notice_and_settings_link(): void
+    {
+        $admin = $this->install();
+        $admin->forceFill(['email_verified_at' => null])->save();
+        $delivery = $this->mock(EmailDeliverySettingsService::class);
+        $delivery->shouldReceive('active')->once()->andReturn(true);
+        $delivery->shouldReceive('sendHtml')->once()->andThrow(new RuntimeException('SMTP secret from provider'));
+
+        $this->actingAs($admin)->post('/staff/security/email-verification')
+            ->assertRedirect(route('staff.security'))
+            ->assertSessionHas('security_notice', 'The verification email could not be sent. Ask a ministry administrator to check the email connection.');
+
+        $this->app->forgetInstance(EmailDeliverySettingsService::class);
+        $this->actingAs($admin)->get('/staff/security')->assertOk()
+            ->assertSee('Review email settings')
+            ->assertSee('href="'.route('staff.email').'"', false);
     }
 
     public function test_security_page_sends_administrator_to_the_email_workspace_when_delivery_is_inactive(): void

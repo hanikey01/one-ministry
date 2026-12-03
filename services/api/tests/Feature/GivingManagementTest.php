@@ -48,7 +48,7 @@ class GivingManagementTest extends TestCase
         $this->assertDatabaseHas('audit_events',['action'=>'giving.offline_method_archived','subject_id'=>$method->id]);
     }
 
-    public function test_public_giving_uses_the_guided_layout_without_a_service_time_header_action(): void
+    public function test_public_giving_uses_the_guided_layout_without_a_program_header_action(): void
     {
         $this->administrator();
 

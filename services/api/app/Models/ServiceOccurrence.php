@@ -9,7 +9,7 @@ class ServiceOccurrence extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['service_schedule_id', 'service_template_id', 'location_id', 'title', 'service_type', 'timezone', 'starts_at', 'ends_at', 'state', 'manual_stream_override', 'rehearsal_mode', 'schedule_override'];
+    protected $fillable = ['service_schedule_id', 'service_template_id', 'location_id', 'title', 'service_type', 'timezone', 'starts_at', 'ends_at', 'state', 'manual_stream_override', 'rehearsal_mode', 'schedule_override', 'external_zoom_join_url'];
 
     protected function casts(): array
     {

@@ -6,7 +6,11 @@ self.addEventListener('push', (event) => {
         body: data.body || 'Open the ministry website for an update.',
         icon: '/favicon.ico', badge: '/favicon.ico', tag: data.tag || 'ministry-update',
         data: { url: data.url || '/member' }, renotify: false,
-    }));
+    }).then(() => data.test_id
+        ? clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+            windows.forEach((client) => client.postMessage({ type: 'web-push-test-received', test_id: data.test_id }));
+        })
+        : undefined));
 });
 
 self.addEventListener('notificationclick', (event) => {

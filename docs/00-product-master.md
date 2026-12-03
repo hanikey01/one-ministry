@@ -62,12 +62,12 @@ Roles are permission bundles, not a rigid hierarchy. A person may hold more than
 - Administrators can configure terminology such as *campus* versus *branch*, and can enable or hide modules. Core interface terms use installation-owned singular/plural display overrides; these never change internal route names, permission keys, or stored domain values.
 - Site navigation, homepage sections, footer, social links, and public contact methods are editable.
 - Administrators select a feature-aware homepage preset and arrange approved sections. The available section set is derived from activated modules, while branding, content, and section order remain ministry-owned.
-- The homepage editor provides four theme families and four lead layouts. It supports up to four curated carousel slides, each using a ministry-owned image, hosted video, or approved external video URL, with accessible text and an optional action. Below the lead, ministries select and configure approved sections such as service times, locations, events, departments, sermons, libraries, giving, prayer, volunteering, announcements, newsletter, FAQ, and custom welcome content.
+- The homepage editor provides four theme families and four lead layouts. It supports up to four curated carousel slides, each using a ministry-owned image, hosted video, or approved external video URL, with accessible text and an optional action. Below the lead, ministries select and configure approved sections such as programs, locations, events, departments, sermons, libraries, giving, prayer, volunteering, announcements, newsletter, FAQ, and custom welcome content.
 - The application ships with sample content that can be removed before launch.
 
 ### 4.2 Public pages and content
 
-- Home, about, beliefs or mission, leadership, locations, service times, contact, and ministry or department pages.
+- Home, about, beliefs or mission, leadership, locations, programs, contact, and ministry or department pages.
 - Sermons, series, articles, devotionals, audio, video, testimonies, and downloadable resources.
 - Search, categories, publication status, scheduled publishing, and editorial review.
 - Event calendar with detail pages, registration, capacity, reminders, and cancellation notices.

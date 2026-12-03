@@ -34,27 +34,30 @@ class ServiceReminderContractTest extends TestCase
     {
         $command = file_get_contents(dirname(__DIR__, 2).'/app/Console/Commands/SendServiceRemindersCommand.php');
         $schedule = file_get_contents(dirname(__DIR__, 2).'/routes/console.php');
-        $view = file_get_contents(dirname(__DIR__, 2).'/resources/views/public/service-times.blade.php');
 
-        $this->assertStringContainsString("idempotencyKey: 'service-reminder:'", $command);
+        $this->assertStringContainsString("\$idempotencyKey = 'service-reminder:'", $command);
         $this->assertStringContainsString('NotificationDeliveryService', $command);
         $this->assertStringContainsString('$timing->displayStart($start, $memberTimezone)', $command);
         $this->assertStringContainsString("Schedule::command('services:send-reminders --limit=100')->everyFiveMinutes()", $schedule);
-        $this->assertStringContainsString("Schedule::command('notifications:process --limit=50')->everyMinute()", $schedule);
-        $this->assertStringContainsString('data-viewer-timezone-input', $view);
-        $this->assertStringContainsString('$remindersAvailable || $serviceReminders->isNotEmpty()', $view);
+        $this->assertStringContainsString("Schedule::command('notifications:process --limit=50')->everyFiveMinutes()", $schedule);
     }
 
-    public function test_reminder_picker_is_viewport_aware_and_dismissible(): void
+    public function test_automatic_reminders_have_profile_controls_and_public_picker_is_hidden(): void
     {
-        $view = file_get_contents(dirname(__DIR__, 2).'/resources/views/public/service-times.blade.php');
-        $script = file_get_contents(dirname(__DIR__, 2).'/resources/js/app.js');
-        $styles = file_get_contents(dirname(__DIR__, 2).'/resources/css/app.css');
+        $view = file_get_contents(dirname(__DIR__, 2).'/resources/views/public/programs.blade.php');
+        $controller = file_get_contents(dirname(__DIR__, 2).'/app/Http/Controllers/PublicWorkspaceController.php');
+        $config = file_get_contents(dirname(__DIR__, 2).'/config/ministry.php');
 
-        $this->assertStringContainsString('data-dismiss-on-outside data-viewport-popover', $view);
-        $this->assertStringContainsString('initializeDismissibleSurfaces', $script);
-        $this->assertStringContainsString('panel.style.left = `${left}px`', $script);
-        $this->assertStringContainsString("event.key !== 'Escape'", $script);
-        $this->assertStringContainsString('.service-reminder-picker>form{position:fixed', $styles);
+        $this->assertStringContainsString("'public_service_reminders_enabled' => false", $config);
+        $this->assertStringContainsString("config('ministry.public_service_reminders_enabled') && in_array", $view);
+        $this->assertStringContainsString("if (config('ministry.public_service_reminders_enabled'))", $controller);
+        $migration = file_get_contents(dirname(__DIR__, 2).'/database/migrations/2026_12_03_000106_add_automatic_program_reminders.php');
+        $this->assertStringContainsString("'program_reminders_enabled')->default(true)", $migration);
+        $this->assertStringContainsString("Schema::create('program_reminder_mutes'", $migration);
+        $profile = file_get_contents(dirname(__DIR__, 2).'/resources/views/member/profile.blade.php');
+        $this->assertStringContainsString('member.program-reminders.preferences', $profile);
+        $this->assertStringContainsString('member.program-reminders.mute', $profile);
+        $home = file_get_contents(dirname(__DIR__, 2).'/resources/views/member/home.blade.php');
+        $this->assertStringContainsString('data-welcome-push', $home);
     }
 }

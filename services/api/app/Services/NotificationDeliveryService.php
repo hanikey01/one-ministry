@@ -34,6 +34,37 @@ final class NotificationDeliveryService
         if (! $delivery) return 'skipped';
         if (isset($delivery->deferred)) return 'deferred';
 
+        // A delayed retry must not turn an early reminder into a late one.
+        if ($delivery->source_type === 'service_reminder_delivery' && $delivery->source_id) {
+            $reminder = DB::table('service_reminder_deliveries')
+                ->join('service_reminder_subscriptions', 'service_reminder_subscriptions.id', '=', 'service_reminder_deliveries.subscription_id')
+                ->leftJoin('notification_preferences', 'notification_preferences.person_id', '=', 'service_reminder_subscriptions.person_id')
+                ->where('service_reminder_deliveries.id', $delivery->source_id)
+                ->first(['service_reminder_subscriptions.person_id', 'service_reminder_subscriptions.lead_minutes', 'service_reminder_deliveries.service_occurrence_id',
+                    'notification_preferences.program_reminders_enabled', 'notification_preferences.program_reminders_day_enabled', 'notification_preferences.program_reminders_hour_enabled']);
+            $timingEnabled = $reminder ? ((int) $reminder->lead_minutes === 1440 ? $reminder->program_reminders_day_enabled : $reminder->program_reminders_hour_enabled) : null;
+            $disabled = ! $reminder || ($reminder->program_reminders_enabled !== null && ! (bool) $reminder->program_reminders_enabled)
+                || ($timingEnabled !== null && ! (bool) $timingEnabled)
+                || DB::table('program_reminder_mutes')->where('person_id', $reminder->person_id)->where('service_occurrence_id', $reminder->service_occurrence_id)->exists();
+            if ($disabled) {
+                DB::table('notification_deliveries')->where('id', $deliveryId)->update([
+                    'status' => 'expired', 'failure_code' => 'reminder_disabled', 'updated_at' => now(),
+                ]);
+                $this->syncSource($delivery, 'expired', 'reminder_disabled', (int) $delivery->attempts);
+                $this->refreshEvent($delivery->event_id);
+                return 'skipped';
+            }
+            $scheduledFor = DB::table('service_reminder_deliveries')->where('id', $delivery->source_id)->value('scheduled_for');
+            if ($scheduledFor && CarbonImmutable::parse($scheduledFor, 'UTC')->lt(CarbonImmutable::now('UTC'))) {
+                DB::table('notification_deliveries')->where('id', $deliveryId)->update([
+                    'status' => 'expired', 'failure_code' => 'reminder_window_elapsed', 'updated_at' => now(),
+                ]);
+                $this->syncSource($delivery, 'expired', 'reminder_window_elapsed', (int) $delivery->attempts);
+                $this->refreshEvent($delivery->event_id);
+                return 'skipped';
+            }
+        }
+
         try {
             $variables = json_decode(Crypt::decryptString($delivery->template_variables_encrypted), true, 512, JSON_THROW_ON_ERROR);
             if ($delivery->channel === 'web_push') {
@@ -81,7 +112,7 @@ final class NotificationDeliveryService
             'status' => $status, 'attempts' => $attempts, 'failure_code' => $failureCode,
             'last_attempt_at' => now(), 'sent_at' => $status === 'sent' ? now() : null, 'updated_at' => now(),
         ]);
-        if ($status === 'sent') {
+        if (in_array($status, ['sent', 'expired'], true)) {
             $subscriptionId = DB::table('service_reminder_deliveries')->where('id', $delivery->source_id)->value('subscription_id');
             DB::table('service_reminder_subscriptions')->where('id', $subscriptionId)->whereNotNull('service_occurrence_id')->update(['active' => false, 'updated_at' => now()]);
         }
@@ -91,7 +122,7 @@ final class NotificationDeliveryService
     {
         $deliveries = DB::table('notification_deliveries')->where('event_id', $eventId)->get(['status', 'attempts', 'max_attempts']);
         $complete = $deliveries->isNotEmpty() && $deliveries->every(fn ($item) => $item->status === 'sent');
-        $terminalFailure = $deliveries->contains(fn ($item) => $item->status === 'failed' && (int) $item->attempts >= (int) $item->max_attempts);
+        $terminalFailure = $deliveries->contains(fn ($item) => $item->status === 'expired' || ($item->status === 'failed' && (int) $item->attempts >= (int) $item->max_attempts));
         DB::table('notification_events')->where('id', $eventId)->update([
             'status' => $complete ? 'completed' : ($terminalFailure ? 'failed' : 'pending'),
             'completed_at' => $complete ? now() : null, 'updated_at' => now(),

@@ -219,7 +219,7 @@ doc.add_heading("Feature overview", level=1)
 doc.add_heading("Public website and identity", level=2)
 add_feature("Ministry branding", "Ministry name, tagline, domain, contact details, primary and accent colours, theme presets, locations, and terminology can be configured for each installation.")
 add_feature("Public page builder", "Staff can create pages such as About, Beliefs, Leadership, Departments, Locations and Contact. Draft, editorial review, publishing, SEO metadata and immutable revisions are included.")
-add_feature("Feature-aware future homepage", "The planned homepage system will choose approved sections according to the modules a ministry activates. During a service, its lead area can show the live experience; outside service time it can show curated content and media.")
+add_feature("Feature-aware future homepage", "The planned homepage system will choose approved sections according to the modules a ministry activates. During a service, its lead area can show the live experience; outside program it can show curated content and media.")
 add_feature("Public discovery", "Visitors can browse events, groups, books, sermons, media, locations and giving opportunities according to the modules enabled by the ministry.")
 
 doc.add_heading("Digital Church and livestream", level=2)

@@ -9,7 +9,7 @@ final class MinistryTerminology
 {
     /** @var array<string, array{singular: string, plural: string, description: string}> */
     public const TERMS = [
-        'service' => ['singular' => 'Service', 'plural' => 'Services', 'description' => 'Scheduled worship and broadcast gatherings. This is separate from interactive meetings.'],
+        'service' => ['singular' => 'Program', 'plural' => 'Programs', 'description' => 'Scheduled ministry gatherings, including worship and broadcasts. This is separate from interactive meetings.'],
         'meeting' => ['singular' => 'Meeting', 'plural' => 'Meetings', 'description' => 'Smaller interactive rooms, such as classes or department gatherings.'],
         'location' => ['singular' => 'Location', 'plural' => 'Locations', 'description' => 'Ministry campuses, branches, and gathering places.'],
         'department' => ['singular' => 'Department', 'plural' => 'Departments', 'description' => 'Ministry departments and their teams.'],

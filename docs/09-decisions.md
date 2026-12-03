@@ -1,5 +1,37 @@
 # 09 — Decisions and Open Questions
 
+### D-071 — Automatic cron without migration reloads
+
+**Decision:** The browser bootstrap installer keeps the original single-request migration command. After migrations and database verification, it installs and reads back its five-minute crontab entry before marking bootstrap complete and opening the existing ministry wizard. It does not wait for the first heartbeat or expose a separate plain progress page. Host restrictions appear as errors within the styled database setup page. Retries keep the existing application encryption key and replace only the installer's marked cron entry.
+
+**Reason:** User clarified on 2026-12-03 that automatic cron setup is required for new installations; the rejected behavior was the 108 browser reloads and detached progress page, not cron provisioning.
+
+**Status:** Implemented in source. Fresh shared-host installation, cron entry verification, and first-heartbeat delivery still require live verification.
+
+### D-070 — Browser push test errors identify the failing stage
+
+**Decision:** A member's test push uses the subscription just saved for that browser without another registration write. The test endpoint returns safe codes for a missing or unreadable server subscription and provider rejection. When the push provider returns `404` or `410`, the member page removes that expired browser capability, registers a new endpoint, and retries the test once. A second expired response removes the replacement and reports that browser push could not be verified. The profile reports session expiry, throttling, the provider code, or the HTTP status of a non-JSON host response, while keeping the subscription endpoint and keys private.
+
+**Reason:** A member reported a generic browser-notification save error after successfully turning notifications off and on before pressing the test button, 2026-12-03. The live log identified `push_rejected_410`, a push-provider response that treats the saved endpoint as expired.
+
+**Status:** Source recovery and focused browser tests added. End-to-end push receipt after deployment remains unverified.
+
+### D-069 — Expose program reminders for live delivery testing
+
+**Decision:** The Programs reminder control is enabled by default for future scheduled or ready programs when installation email delivery is active. It stays absent for live or started programs. Members can create a real subscription and compare scheduler scans with email and browser delivery. Scheduler heartbeat alone does not prove delivery.
+
+**Reason:** User direction, 2026-12-03, after the live installation displayed a recent host scheduler heartbeat and reminder scan with zero active requests. This supersedes the hidden-control portions of D-062, D-064, and D-066.
+
+**Status:** Enabled in source with focused contract and browser-route coverage. Deployed end-to-end delivery remains to be verified.
+
+### D-068 — Browser permission and email failure states
+
+**Decision:** Browser staff permission denials render the branded 403 page and offer a safe dashboard link; API/JSON denials keep their structured error. Email connection and template test failures stay on the Email workspace with safe validation feedback. Staff verification send failures stay on Security with a clear notice and an Email settings link for authorized administrators. Provider exception messages are not returned to users or written to public-facing status fields.
+
+**Reason:** User-reported blank technical permission response and 500-style email failure experience, 2026-12-03.
+
+**Status:** Implemented in source with focused feature coverage; database-backed and deployed browser verification remain release gates.
+
 ### D-061 — Durable permission-scoped notification delivery
 
 **Decision:** Transactional and operational notifications use an installation-local database outbox and delivery history. Events have idempotency keys; per-recipient template variables are encrypted; permission audiences resolve from current active grants and exact resource scope; recipients are deduplicated by normalized address. Important failures retain bounded safe codes, exponential retry timing, and a staff-visible manual retry. Delivery failure never rolls back or discards the originating user submission. Host cron plus the database remains the portable baseline, with a bounded immediate attempt permitted for time-sensitive reminders.
@@ -112,6 +144,14 @@ When a question is resolved, record date, decision maker, evidence, alternatives
 **Reason:** User direction, 2026-10-17. A single provider avoids a confusing provider-selection experience and concentrates implementation, documentation, and support on a familiar Zoom-style feature set.
 
 **Status:** Accepted. A Zoom credential/configuration and browser/provider proof of concept is still required before the feature can be released.
+
+### D-061 — External Zoom links for live service entry
+
+**Decision:** A service producer may attach a public HTTPS Zoom join link to a service occurrence. During its scheduled start-to-end window, the public programs page labels it live and offers the external join action instead of a reminder; this display label does not mutate operational lifecycle state. For broadcast and hybrid services, the existing in-product Join live action remains alongside the Zoom action when that in-product room is actually live. This is a link to a provider-hosted meeting, not an in-product meeting session; it creates no attendance record, access token, or meeting permissions inside ONE-MINISTRY. The ministry controls Zoom meeting security and admission. Zoom Video SDK remains the sole provider for the distinct in-product interactive-meetings module under D-026.
+
+**Reason:** User direction, 2026-12-02. Ministries commonly operate an existing Zoom meeting and need a straightforward way to invite visitors without configuring the in-product SDK.
+
+**Status:** Accepted for the service desk and public programs experience.
 
 ### D-027 — Signed release package manifest
 
@@ -323,15 +363,15 @@ When a question is resolved, record date, decision maker, evidence, alternatives
 
 ### D-057 — Three-slide editable homepage baseline
 
-**Decision:** The default editable homepage opens with a three-slide, photographic carousel. Its primary actions lead to service times, events, and About Us rather than an unfinished worship experience. The supporting page uses native page-editor elements for one each of prayer, testimony, contact, departments, events, locations, and feature-gated giving; the events-and-locations “Gather, grow, and serve” section intentionally excludes departments, and the ministry-story call to action leads to About Us. Module-backed elements are included only when their module is enabled. Static photography is installation-local, supporting copy does not invent schedules or ministry records, and the visual system uses semantic canvas, surface, action, brand, ink, muted, and line tokens so light and dark themes remain coherent. A fixed light foreground is permitted only where required for contrast over photographic overlays.
+**Decision:** The default editable homepage opens with a three-slide, photographic carousel. Its primary actions lead to programs, events, and About Us rather than an unfinished worship experience. The supporting page uses native page-editor elements for one each of prayer, testimony, contact, departments, events, locations, and feature-gated giving; the events-and-locations “Gather, grow, and serve” section intentionally excludes departments, and the ministry-story call to action leads to About Us. Module-backed elements are included only when their module is enabled. Static photography is installation-local, supporting copy does not invent schedules or ministry records, and the visual system uses semantic canvas, surface, action, brand, ink, muted, and line tokens so light and dark themes remain coherent. A fixed light foreground is permitted only where required for contrast over photographic overlays.
 
-**Reason:** Explicit user direction, 2026-11-22. The worship experience is not complete enough to be the default homepage action, while service times and the existing public connection pathways are usable now.
+**Reason:** Explicit user direction, 2026-11-22. The worship experience is not complete enough to be the default homepage action, while programs and the existing public connection pathways are usable now.
 
-**Status:** Implemented in the homepage starter, fresh-install default, existing-installation migration, and the revision-preserving “Apply revised homepage design” action. This replaces the former service-times-first baseline without preventing a future, readiness-gated live-service state.
+**Status:** Implemented in the homepage starter, fresh-install default, existing-installation migration, and the revision-preserving “Apply revised homepage design” action. This replaces the former programs-first baseline without preventing a future, readiness-gated live-service state.
 
 ### D-058 — About Us begins as a factual editable default
 
-**Decision:** The proposed About Us design is installed as a published, native page-editor default and is available through an idempotent Pages-workspace action. It provides an editable photographic introduction, origin-story prompt, milestone framework, values, community-service feature, live department and location data, and a service-times call to action. The starter does not fabricate leaders, dates, statistics, quotations, achievements, or ministry history. Staff must replace the explicit story prompts and review the proposed values after installation.
+**Decision:** The proposed About Us design is installed as a published, native page-editor default and is available through an idempotent Pages-workspace action. It provides an editable photographic introduction, origin-story prompt, milestone framework, values, community-service feature, live department and location data, and a programs call to action. The starter does not fabricate leaders, dates, statistics, quotations, achievements, or ministry history. Staff must replace the explicit story prompts and review the proposed values after installation.
 
 **Reason:** Explicit user direction, 2026-11-22. The visual mockup should guide a real editable About page, but a reusable installation starter cannot truthfully invent local ministry facts or leadership details.
 
@@ -352,3 +392,65 @@ When a question is resolved, record date, decision maker, evidence, alternatives
 **Reason:** Explicit user direction, 2026-11-27. Flat sidebars become difficult to scan as the platform grows, while deeply recursive or nested bottom navigation would reduce usability and accessibility.
 
 **Status:** Implemented in the navigation service, all three sidebar renderers, the Staff Navigation editor, hierarchy validation, active-state behavior, and focused tree tests. Browser and assistive-technology verification remain release-gate work.
+
+### D-061 — Programs is the public schedule name
+
+**Decision:** A fresh installation presents the public roster as Programs at `/programs`. Public navigation, starter pages, editor elements, homepage sections, reminder links, and email action labels use that name. The underlying service schedules, occurrences, and reminder records retain their service-domain names because they describe the operational model rather than the public destination.
+
+**Reason:** Explicit user direction, 2026-12-02. Programs is a neutral name for worship services and other ministry gatherings, and this release is intended for fresh installation.
+
+**Status:** Implemented in source and contracts; deployment and browser verification remain release-gate work.
+
+### D-062 — Hide the public reminder control pending delivery verification
+
+**Decision:** The Programs page keeps its reminder control implementation behind a disabled configuration flag. While disabled, the page does not query reminder availability or member subscriptions and does not show reminder or sign-in actions. Existing subscriptions, delivery records, and scheduler behavior remain intact. Restore the public control only after end-to-end email and browser delivery are verified on the installation.
+
+**Reason:** Explicit user direction, 2026-12-02, after a reminder failed to arrive in a live trial.
+
+**Status:** Superseded by user direction on 2026-12-03 to expose the control for end-to-end testing. The control is visible only for future programs when email delivery is active. Delivery verification remains outstanding.
+
+### D-063 — Staff ministry gatherings use Programs
+
+**Decision:** The staff scheduling page and its detail desk use Programs for ministry gatherings. Their browser URLs begin with `/staff/programs`, and the companion admin workspace uses `/admin/programs`. The public sidebar's inactive worship destination says Programs and links to `/programs`. The default ministry gathering term is Program. Internal service record names, permissions, API endpoints, and reminder identifiers remain stable because they represent the existing operational contract.
+
+**Reason:** Explicit user direction, 2026-12-03. The public and staff workspaces should use the same neutral name.
+
+**Status:** Implemented in source; deployment and browser verification remain release-gate work.
+
+### D-064 — Reminder scans and browser push need separate checks
+
+**Decision:** Staff Email history shows when the scheduler and program reminder discovery last ran, with safe totals for the most recent scan. Members may send a rate-limited, immediate test Web Push only to their own active browser subscription. The interface distinguishes provider acceptance from receipt by the open browser. Each ordinary push uses a content-derived notification tag so distinct notifications do not silently replace each other. The public reminder control remains hidden until live end-to-end delivery is verified.
+
+**Reason:** User-reported missed reminder and uncertainty about general browser Web Push delivery, 2026-12-03.
+
+**Status:** Source implementation added; the Programs reminder control was re-enabled for testing on 2026-12-03. Live installation delivery and browser verification remain outstanding.
+
+### D-065 — Five-minute shared-host scheduling and early program reminders
+
+**Decision:** The shared-host baseline uses a five-minute host cron. Reminder discovery looks six minutes ahead of the requested lead time, allowing one minute for cron start drift, and attempts both email and opted-in Web Push in that run. A later retry expires after the requested lead time instead of sending a stale reminder. Health freshness allows two missed five-minute runs before reporting a stale scheduler. Provider delivery time remains outside the scheduler's guarantee.
+
+**Reason:** User direction, 2026-12-03: common shared hosting supports five-minute cron, and an early reminder is preferable to a late one.
+
+**Status:** Source and documentation updated; live host cron and end-to-end delivery verification remain outstanding.
+
+### D-066 — Installation-owned scheduler activation and visit fallback
+
+**Decision:** The shared-host browser bootstrap installer provisions a five-minute crontab entry when the hosting account permits CLI process and crontab access, verifies that entry, and waits for a real post-install scheduler heartbeat before unlocking ministry setup. It does not mark bootstrap complete when provisioning or verification fails. The website also performs bounded notification work after a visit when the host scheduler heartbeat is stale. Visit-triggered work is explicitly labeled as a fallback and never establishes timely-reminder readiness because an idle website cannot wake itself. The public reminder control stays hidden until a live installation verifies host heartbeats and end-to-end delivery. No vendor-run central scheduler is required.
+
+**Reason:** User direction, 2026-12-03: installation should activate scheduling without a separate technical step, while shared-host limitations and WordPress-style visit scheduling must be represented honestly.
+
+**Status:** Superseded in part by D-071. Automatic cron provisioning is restored after the original single-request migration flow; the heartbeat wait and plain progress page remain removed. The visit fallback remains in source.
+
+### D-067 — Resumable shared-host bootstrap migrations
+
+**Decision:** The browser bootstrap installer applies one migration per request, persists private progress between requests, preserves an existing installation key on retry, and displays a resumable failure page. A partially applied MySQL brand-profile migration adds only missing columns. Scheduler provisioning remains a later separate step, after migrations have completed. The installer keeps the application locked until a real host scheduler heartbeat is observed.
+
+**Reason:** A reported host 503 interrupted first-run migration before cron provisioning; retry then encountered an already-added `logo_path` column without a completed migration record, 2026-12-03.
+
+**Status:** One-migration-per-browser-request flow reverted by user direction on 2026-12-03. The original single-request migration flow is restored. The idempotent brand-profile migration repair remains in source; recovery on the affected MySQL database still needs verification.
+
+### D-072 — Automatic program reminders for member accounts
+
+**Decision:** A member account receives email reminders for every eligible future program at both one day and one hour before its canonical UTC start, without requesting each reminder on the public Programs page. Profile provides a global switch, separate one-day and one-hour switches, and a switch for each upcoming occurrence. An opted-out program or account is checked again immediately before delivery, including retries and Web Push. Existing browser subscriptions receive the same reminders; the member home offers a one-click browser permission action where Push is not yet enabled. Browser permission cannot be granted by account creation. Anonymous contacts and staff-only accounts do not become automatic member recipients. The earlier public reminder picker remains hidden. This supersedes D-069's public-control decision.
+
+**Reason:** User direction, 2026-12-03, after live email and browser reminder delivery succeeded. Members should not need to request each program reminder individually.

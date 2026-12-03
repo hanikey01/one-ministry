@@ -7,6 +7,8 @@ use App\Models\User;
 use App\Services\EmailDeliverySettingsService;
 use App\Services\EmailTemplateService;
 use App\Services\NotificationRecipientResolver;
+use App\Services\WebPushDeliveryService;
+use App\Services\WebPushSubscriptionService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +31,7 @@ class NotificationDeliveryTest extends TestCase
         Mail::fake();
         CarbonImmutable::setTestNow('2026-11-01 05:30:00 UTC');
         $admin = $this->installWithEmail();
-        [$personId, $occurrenceId, $subscriptionId] = $this->reminderFixture('2026-11-01 06:00:00 UTC', 'America/New_York');
+        [$personId, $occurrenceId, $subscriptionId] = $this->reminderFixture('2026-11-01 06:30:00 UTC', 'America/New_York');
 
         $this->artisan('services:send-reminders --limit=100')->assertSuccessful();
         $this->artisan('services:send-reminders --limit=100')->assertSuccessful();
@@ -42,12 +44,127 @@ class NotificationDeliveryTest extends TestCase
         $this->actingAs($admin)->get('/staff/email?history=1')->assertOk()->assertSee('Notification deliveries')->assertSee('Service Reminder Due');
     }
 
+    public function test_member_gets_both_automatic_reminders_and_can_disable_a_program(): void
+    {
+        Mail::fake();
+        CarbonImmutable::setTestNow('2026-12-06 14:00:00 UTC');
+        $this->installWithEmail();
+        [$personId, $occurrenceId, $manualId] = $this->reminderFixture('2026-12-07 14:00:00 UTC', 'UTC');
+        DB::table('service_reminder_subscriptions')->where('id', $manualId)->delete();
+        $member = User::factory()->create();
+        DB::table('people')->where('id', $personId)->update(['user_id' => $member->id]);
+
+        $this->artisan('services:send-reminders --limit=100')->assertSuccessful();
+        $this->assertDatabaseHas('service_reminder_subscriptions', ['person_id' => $personId, 'service_occurrence_id' => $occurrenceId, 'source' => 'auto', 'lead_minutes' => 1440]);
+        $this->assertDatabaseHas('service_reminder_deliveries', ['service_occurrence_id' => $occurrenceId, 'status' => 'sent']);
+        $this->actingAs($member)->post(route('member.program-reminders.mute', $occurrenceId))->assertRedirect(route('member.profile'));
+        CarbonImmutable::setTestNow('2026-12-07 13:00:00 UTC');
+        $this->artisan('services:send-reminders --limit=100')->assertSuccessful();
+        $this->assertDatabaseMissing('service_reminder_subscriptions', ['person_id' => $personId, 'service_occurrence_id' => $occurrenceId, 'source' => 'auto', 'lead_minutes' => 60]);
+
+        $this->actingAs($member)->delete(route('member.program-reminders.unmute', $occurrenceId))->assertRedirect(route('member.profile'));
+        $this->actingAs($member)->post(route('member.program-reminders.timing'), ['lead_minutes' => 60, 'enabled' => 0])->assertRedirect(route('member.profile'));
+        $this->artisan('services:send-reminders --limit=100')->assertSuccessful();
+        $this->assertDatabaseMissing('service_reminder_subscriptions', ['person_id' => $personId, 'service_occurrence_id' => $occurrenceId, 'source' => 'auto', 'lead_minutes' => 60]);
+        $this->actingAs($member)->post(route('member.program-reminders.timing'), ['lead_minutes' => 60, 'enabled' => 1])->assertRedirect(route('member.profile'));
+        $this->artisan('services:send-reminders --limit=100')->assertSuccessful();
+        $this->assertDatabaseHas('service_reminder_subscriptions', ['person_id' => $personId, 'service_occurrence_id' => $occurrenceId, 'source' => 'auto', 'lead_minutes' => 60]);
+        $this->assertDatabaseCount('service_reminder_deliveries', 2);
+        Mail::assertSentCount(2);
+    }
+
+    public function test_global_program_preference_suppresses_queued_retry(): void
+    {
+        Mail::fake();
+        CarbonImmutable::setTestNow('2026-12-06 14:00:00 UTC');
+        $this->installWithEmail();
+        [$personId] = $this->reminderFixture('2026-12-06 15:00:00 UTC', 'UTC');
+        $member = User::factory()->create();
+        DB::table('people')->where('id', $personId)->update(['user_id' => $member->id]);
+        app(EmailTemplateService::class)->templates();
+        DB::table('email_templates')->where('key', 'service_reminder')->update(['enabled' => false]);
+        $this->artisan('services:send-reminders --limit=100')->assertFailed();
+        $this->actingAs($member)->post(route('member.program-reminders.preferences'), ['enabled' => 0])->assertRedirect(route('member.profile'));
+        DB::table('email_templates')->where('key', 'service_reminder')->update(['enabled' => true]);
+        DB::table('notification_deliveries')->update(['available_at' => now()]);
+        $this->artisan('notifications:process --limit=50')->assertSuccessful();
+        $this->assertDatabaseHas('notification_deliveries', ['status' => 'expired', 'failure_code' => 'reminder_disabled']);
+        Mail::assertNothingSent();
+    }
+
+    public function test_service_reminder_sends_browser_push_in_the_same_scan_once(): void
+    {
+        Mail::fake();
+        CarbonImmutable::setTestNow('2026-12-06 14:00:00 UTC');
+        $this->installWithEmail();
+        [$personId] = $this->reminderFixture('2026-12-06 15:00:00 UTC', 'UTC');
+        $member = User::factory()->create();
+        DB::table('people')->where('id', $personId)->update(['user_id' => $member->id]);
+        $pushId = app(WebPushSubscriptionService::class)->store($member, [
+            'endpoint' => 'https://push.example.test/private',
+            'keys' => ['p256dh' => 'client-key', 'auth' => 'client-secret'],
+        ]);
+        $this->mock(WebPushDeliveryService::class)->shouldReceive('send')->once()->with($pushId, 'service_reminder', \Mockery::type('array'));
+
+        $this->artisan('services:send-reminders --limit=100')->assertSuccessful();
+        $this->artisan('services:send-reminders --limit=100')->assertSuccessful();
+
+        $this->assertDatabaseHas('notification_deliveries', ['channel' => 'email', 'status' => 'sent']);
+        $this->assertDatabaseHas('notification_deliveries', ['channel' => 'web_push', 'recipient_address' => $pushId, 'status' => 'sent']);
+        $this->assertDatabaseCount('notification_events', 1);
+        $this->assertDatabaseCount('notification_deliveries', 2);
+    }
+
+    public function test_five_minute_scan_sends_early_but_never_after_the_requested_lead_time(): void
+    {
+        Mail::fake();
+        CarbonImmutable::setTestNow('2026-12-06 14:00:00 UTC');
+        $this->installWithEmail();
+        [, $earlyOccurrence] = $this->reminderFixture('2026-12-06 15:05:00 UTC', 'UTC');
+        [, $laterOccurrence] = $this->reminderFixture('2026-12-06 15:07:00 UTC', 'UTC');
+        [, $lateOccurrence] = $this->reminderFixture('2026-12-06 14:59:00 UTC', 'UTC');
+
+        $this->artisan('services:send-reminders --limit=100')->assertSuccessful();
+        $this->assertDatabaseHas('service_reminder_deliveries', [
+            'service_occurrence_id' => $earlyOccurrence, 'status' => 'sent',
+        ]);
+        $this->assertDatabaseMissing('service_reminder_deliveries', ['service_occurrence_id' => $laterOccurrence]);
+        $this->assertDatabaseMissing('service_reminder_deliveries', ['service_occurrence_id' => $lateOccurrence]);
+
+        CarbonImmutable::setTestNow('2026-12-06 14:02:00 UTC');
+        $this->artisan('services:send-reminders --limit=100')->assertSuccessful();
+        $this->assertDatabaseHas('service_reminder_deliveries', [
+            'service_occurrence_id' => $laterOccurrence, 'status' => 'sent',
+        ]);
+        $this->assertDatabaseCount('service_reminder_deliveries', 2);
+    }
+
+    public function test_failed_reminder_expires_instead_of_retrying_after_its_lead_time(): void
+    {
+        Mail::fake();
+        CarbonImmutable::setTestNow('2026-12-06 14:00:00 UTC');
+        $this->installWithEmail();
+        [, , $subscriptionId] = $this->reminderFixture('2026-12-06 15:05:00 UTC', 'UTC');
+        app(EmailTemplateService::class)->templates();
+        DB::table('email_templates')->where('key', 'service_reminder')->update(['enabled' => false]);
+
+        $this->artisan('services:send-reminders --limit=100')->assertFailed();
+        CarbonImmutable::setTestNow('2026-12-06 14:06:00 UTC');
+        DB::table('email_templates')->where('key', 'service_reminder')->update(['enabled' => true]);
+        $this->artisan('notifications:process --limit=50')->assertSuccessful();
+
+        $this->assertDatabaseHas('notification_deliveries', ['status' => 'expired', 'failure_code' => 'reminder_window_elapsed']);
+        $this->assertDatabaseHas('service_reminder_deliveries', ['subscription_id' => $subscriptionId, 'status' => 'expired']);
+        $this->assertDatabaseHas('service_reminder_subscriptions', ['id' => $subscriptionId, 'active' => false]);
+        Mail::assertNothingSent();
+    }
+
     public function test_inactive_template_is_failed_visible_and_retryable(): void
     {
         Mail::fake();
         CarbonImmutable::setTestNow('2026-12-06 14:00:00 UTC');
         $admin = $this->installWithEmail();
-        [, , $subscriptionId] = $this->reminderFixture('2026-12-06 14:30:00 UTC', 'UTC');
+        [, , $subscriptionId] = $this->reminderFixture('2026-12-06 15:00:00 UTC', 'UTC');
         app(EmailTemplateService::class)->templates();
         DB::table('email_templates')->where('key', 'service_reminder')->update(['enabled' => false]);
 
@@ -71,7 +188,7 @@ class NotificationDeliveryTest extends TestCase
         for ($i = 1; $i <= 101; $i++) {
             $this->reminderFixture('2026-12-15 10:00:00 UTC', 'UTC', sprintf('00000000-0000-4000-8000-%012d', $i));
         }
-        $this->reminderFixture('2026-12-13 10:30:00 UTC', 'UTC', 'ffffffff-ffff-4fff-8fff-ffffffffffff');
+        $this->reminderFixture('2026-12-13 11:00:00 UTC', 'UTC', 'ffffffff-ffff-4fff-8fff-ffffffffffff');
 
         $this->artisan('services:send-reminders --limit=1')->assertSuccessful();
 

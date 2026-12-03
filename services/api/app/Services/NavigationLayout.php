@@ -224,7 +224,7 @@ final class NavigationLayout
         return [
             'staff.overview' => $this->item('Overview', 'home', 'staff.overview', 'Workspace', 'settings.read'),
             'staff.people' => $this->item('People', 'people', 'staff.people', 'Workspace', 'services.manage', 'people'),
-            'staff.services' => $this->item('Services', 'services', 'staff.services', 'Workspace', 'services.manage', 'digital_church'),
+            'staff.services' => $this->item('Programs', 'services', 'staff.services', 'Workspace', 'services.manage', 'digital_church'),
             'staff.follow-up' => $this->item('Follow-up', 'followup', 'staff.follow-up', 'Workspace', 'services.manage', null, 'people'),
             'staff.care' => $this->item('Care', 'care', 'staff.care', 'Workspace', 'care.manage'),
             'staff.prayer-requests' => $this->item('Prayer requests', 'prayer', 'staff.prayer-requests', 'Workspace', 'prayer.read'),

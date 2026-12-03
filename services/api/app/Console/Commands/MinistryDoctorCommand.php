@@ -96,8 +96,8 @@ class MinistryDoctorCommand extends Command
         $add('queue', $queueStatus, $queueReady ? "{$queue} queue is configured." : 'Use database or sync queue on shared hosting, or configure the selected queue provider.');
 
         $heartbeat = $this->schedulerHeartbeat();
-        $heartbeatFresh = $heartbeat !== null && $heartbeat->greaterThan(now()->subMinutes(5));
-        $add('scheduler', $heartbeatFresh ? 'pass' : ($shared ? 'warn' : 'fail'), $heartbeatFresh ? 'Scheduler heartbeat is recent.' : 'Configure host cron to run php artisan schedule:run every minute, then wait for a heartbeat.');
+        $heartbeatFresh = $heartbeat !== null && $heartbeat->greaterThan(now()->subMinutes(12));
+        $add('scheduler', $heartbeatFresh ? 'pass' : ($shared ? 'warn' : 'fail'), $heartbeatFresh ? 'Scheduler heartbeat is recent.' : 'Configure host cron to run php artisan schedule:run every five minutes, then wait for a heartbeat.');
 
         try {
             $mailReady = app(EmailDeliverySettingsService::class)->active();
@@ -107,11 +107,9 @@ class MinistryDoctorCommand extends Command
         $add('mail', $mailReady ? 'pass' : ($production ? 'fail' : 'warn'),
             $mailReady ? 'The installation-owned email delivery connection is active; send a test message before launch.' : 'Configure and activate installation-owned email delivery before account email flows or production launch.');
 
-        $pushValues = collect(config('ministry.web_push', []))->filter(fn ($value) => filled($value));
-        $pushConfigured = $pushValues->count() === 3;
-        $pushPartial = $pushValues->isNotEmpty() && ! $pushConfigured;
-        $add('web_push', $pushPartial ? 'fail' : ($pushConfigured ? 'pass' : 'warn'),
-            $pushPartial ? 'Configure the VAPID subject, public key, and private key together.' : ($pushConfigured ? 'Installation-owned Web Push credentials are configured.' : 'Web Push is optional; run notifications:generate-vapid-keys to enable it after email delivery is verified.'));
+        $pushStored = Schema::hasTable('web_push_credentials') && DB::table('web_push_credentials')->where('id', 1)->exists();
+        $add('web_push', $pushStored ? 'pass' : 'warn',
+            $pushStored ? 'Installation-owned Web Push credentials are ready.' : 'Complete setup or open browser notification settings to initialize Web Push credentials.');
 
         $bucket = (string) config('filesystems.disks.s3.bucket');
         $privateStore = config('filesystems.default') === 's3' && $bucket !== '' && (string) config('filesystems.disks.s3.key') !== '' && (string) config('filesystems.disks.s3.secret') !== '' && (string) config('filesystems.disks.s3.region') !== '';

@@ -342,21 +342,47 @@ const initializeWebPush = () => {
     const panel = document.querySelector('[data-web-push]');
     if (!panel || panel.dataset.webPushReady === 'true') return;
     panel.dataset.webPushReady = 'true';
+    pageCleanups.push(() => { delete panel.dataset.webPushReady; });
     const button = panel.querySelector('[data-web-push-toggle]');
+    const testButton = panel.querySelector('[data-web-push-test]');
     const status = panel.querySelector('[data-web-push-status]');
     if (!button || !status) return;
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-        button.disabled = true; status.textContent = 'This browser does not support Web Push.'; return;
+        button.disabled = true; if (testButton) testButton.hidden = true; status.textContent = 'This browser does not support Web Push.'; return;
     }
+    const receivedTests = new Set();
+    let waitingTestId = null;
+    addPageListener(navigator.serviceWorker, 'message', (event) => {
+        if (event.data?.type !== 'web-push-test-received' || typeof event.data.test_id !== 'string') return;
+        receivedTests.add(event.data.test_id);
+        if (waitingTestId === event.data.test_id) status.textContent = 'Test notification reached this browser.';
+    });
     const decodeKey = (value) => {
         const padding = '='.repeat((4 - value.length % 4) % 4);
         const raw = atob((value + padding).replaceAll('-', '+').replaceAll('_', '/'));
         return Uint8Array.from(raw, (character) => character.charCodeAt(0));
     };
     const request = async (url, options = {}) => {
-        const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(csrfToken ? { 'X-CSRF-TOKEN': csrfToken } : {}) }, ...options });
+        const token = document.querySelector('meta[name="csrf-token"]')?.content;
+        const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(token ? { 'X-CSRF-TOKEN': token } : {}) }, ...options });
         const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.message || 'Browser notification settings could not be saved.');
+        const action = url === panel.dataset.testUrl ? 'Test notification' : 'Browser notification request';
+        if (!response.ok) {
+            const message = response.status === 419 ? 'Your session expired. Refresh this page and try again.'
+                : response.status === 401 ? 'Sign in again to use browser notifications.'
+                : response.status === 429 ? 'Too many test requests. Wait a minute and try again.'
+                : response.status === 404 && url === panel.dataset.testUrl ? 'This browser is no longer registered for notifications. Turn notifications off and on, then try again.'
+                : ['push_rejected_403', 'push_rejected_404', 'push_rejected_410'].includes(result.code) ? 'The push service rejected this browser subscription. Turn notifications off and on, then try again.'
+                : result.message || result.error?.message || Object.values(result.errors || {})[0]?.[0]
+                    || `${action} failed (HTTP ${response.status}).`;
+            const code = result.code || result.error?.code;
+            const detail = code || (message.includes(`HTTP ${response.status}`) ? null : `HTTP ${response.status}`);
+            const error = new Error([message, detail].filter(Boolean).join(' '));
+            error.code = code;
+            error.status = response.status;
+            throw error;
+        }
+        if (!result.data) throw new Error(`${action} did not return a valid response. Refresh this page and try again.`);
         return result.data || {};
     };
     const sync = async () => {
@@ -365,21 +391,23 @@ const initializeWebPush = () => {
         const server = await request(panel.dataset.statusUrl);
         panel.dataset.publicKey = server.public_key || '';
         button.disabled = !server.configured;
-        button.textContent = current ? 'Turn off browser notifications' : 'Turn on browser notifications';
-        status.textContent = !server.configured ? 'Web Push has not been configured by the ministry administrator.' : current ? 'Browser notifications are enabled on this device.' : 'Browser notifications are off on this device.';
+        if (testButton) { testButton.hidden = !server.configured || !current; testButton.disabled = !server.configured || !current; }
+        button.textContent = current ? 'Turn off browser notifications' : panel.hasAttribute('data-welcome-push') ? 'Enable browser notifications' : 'Turn on browser notifications';
+        status.textContent = !server.configured ? (server.unavailable_reason || 'Browser notifications are unavailable on this installation.') : current ? 'Browser notifications are enabled on this device.' : 'Browser notifications are off on this device.';
         panel.dataset.subscribed = current ? 'true' : 'false';
+        if (panel.hasAttribute('data-welcome-push')) panel.hidden = !!current;
         return { registration, current };
     };
     addPageListener(button, 'click', async () => {
         button.disabled = true;
         try {
+            const permission = panel.dataset.subscribed === 'true' ? null : await Notification.requestPermission();
+            if (permission && permission !== 'granted') throw new Error('Browser notification permission was not granted.');
             const { registration, current } = await sync();
             if (current) {
                 await request(panel.dataset.destroyUrl, { method: 'DELETE', body: JSON.stringify({ endpoint: current.endpoint }) });
                 await current.unsubscribe();
             } else {
-                const permission = await Notification.requestPermission();
-                if (permission !== 'granted') throw new Error('Browser notification permission was not granted.');
                 const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(panel.dataset.publicKey) });
                 const subscriptionData = subscription.toJSON();
                 subscriptionData.contentEncoding = window.PushManager.supportedContentEncodings?.[0] || 'aes128gcm';
@@ -389,6 +417,55 @@ const initializeWebPush = () => {
         } catch (error) {
             status.textContent = error instanceof Error ? error.message : 'Browser notifications could not be updated.';
             button.disabled = false;
+        }
+    });
+    addPageListener(testButton, 'click', async () => {
+        testButton.disabled = true;
+        status.textContent = 'Sending a test notification to this browser…';
+        try {
+            const { registration, current } = await sync();
+            testButton.disabled = true;
+            status.textContent = 'Sending a test notification to this browser…';
+            if (!current) throw new Error('Enable browser notifications on this device first.');
+            const sendTest = (subscription) => request(panel.dataset.testUrl, { method: 'POST', body: JSON.stringify({ endpoint: subscription.endpoint }) });
+            let result;
+            try {
+                result = await sendTest(current);
+            } catch (error) {
+                if (!['push_rejected_404', 'push_rejected_410'].includes(error?.code)) throw error;
+                status.textContent = 'This browser subscription expired. Reconnecting and retrying once…';
+                if (!await current.unsubscribe()) throw new Error('This browser could not remove its expired notification subscription. Try turning notifications off and on again.');
+                const replacement = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(panel.dataset.publicKey) });
+                if (replacement.endpoint === current.endpoint) {
+                    await replacement.unsubscribe();
+                    throw new Error('This browser reused the expired notification subscription. Browser notifications could not be verified on this device.');
+                }
+                const subscriptionData = replacement.toJSON();
+                subscriptionData.contentEncoding = window.PushManager.supportedContentEncodings?.[0] || 'aes128gcm';
+                await request(panel.dataset.storeUrl, { method: 'POST', body: JSON.stringify(subscriptionData) });
+                try {
+                    result = await sendTest(replacement);
+                } catch (retryError) {
+                    if (['push_rejected_404', 'push_rejected_410'].includes(retryError?.code)) {
+                        await replacement.unsubscribe();
+                        throw new Error('The push service rejected a new browser subscription too. Browser notifications could not be verified on this device.');
+                    }
+                    throw retryError;
+                }
+            }
+            waitingTestId = result.test_id;
+            status.textContent = receivedTests.has(waitingTestId)
+                ? 'Test notification reached this browser.'
+                : 'Push service accepted the test. Waiting for this browser to confirm it…';
+            if (!receivedTests.has(waitingTestId)) window.setTimeout(() => {
+                if (waitingTestId === result.test_id && !receivedTests.has(result.test_id))
+                    status.textContent = 'Push service accepted the test, but this browser did not confirm it. Check browser and system notification settings.';
+            }, 15000);
+        } catch (error) {
+            await sync().catch(() => {});
+            status.textContent = error instanceof Error ? error.message : 'The test notification could not be sent.';
+        } finally {
+            testButton.disabled = testButton.hidden;
         }
     });
     sync().catch((error) => { status.textContent = error instanceof Error ? error.message : 'Browser notification status is unavailable.'; button.disabled = true; });

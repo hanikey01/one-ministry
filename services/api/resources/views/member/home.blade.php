@@ -4,6 +4,8 @@
         <a class="button button-secondary" href="{{ route('member.events') }}"><x-ui.icon name="calendar" :size="16"/> View my events</a>
     </header>
 
+    <section class="member-panel member-push-settings" data-web-push data-welcome-push data-status-url="{{ route('member.web-push.status') }}" data-store-url="{{ route('member.web-push.store') }}" data-destroy-url="{{ route('member.web-push.destroy') }}" data-test-url="{{ route('member.web-push.test') }}"><div><strong>Get browser notifications</strong><small data-web-push-status role="status" aria-live="polite">Checking this device…</small></div><button class="button button-secondary" type="button" data-web-push-toggle disabled>Checking…</button></section>
+
     <section class="metric-grid" aria-label="My ministry summary">
         <article><span class="metric-icon"><x-ui.icon name="departments"/></span><small>My {{ str(app(\App\Support\MinistryTerminology::class)->label('department', 'plural'))->lower() }}</small><strong>{{ number_format($metrics['departments']) }}</strong><p>Ministry communities you belong to</p></article>
         <article><span class="metric-icon metric-accent"><x-ui.icon name="calendar"/></span><small>Upcoming events</small><strong>{{ number_format($metrics['events']) }}</strong><p>Events on your calendar</p></article>

@@ -9,6 +9,7 @@ use App\Models\MinistrySetting;
 use App\Models\User;
 use App\Services\DefaultMediaLibrary;
 use App\Services\PageDocumentService;
+use App\Services\WebPushCredentials;
 use App\Support\AddressCatalog;
 use App\Support\RoleCatalog;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 
 class InstallMinistry
 {
-    public function __construct(private readonly AddressCatalog $addresses) {}
+    public function __construct(private readonly AddressCatalog $addresses, private readonly WebPushCredentials $webPushCredentials) {}
 
     /**
      * @param  array{name: string, domain: string, timezone: string, location: string, admin_name: string, admin_email: string, password: string, tagline?: ?string, contact_email?: ?string, theme_preset?: string, chrome_mode?: string, chrome_color?: ?string, location_address_line_1?: ?string, location_address_line_2?: ?string, location_city?: ?string, location_region_code?: ?string, location_postal_code?: ?string, location_country_code?: ?string}  $input
@@ -70,7 +71,7 @@ class InstallMinistry
         ];
         $locationAddress = $this->addresses->format($structuredAddress);
 
-        return DB::transaction(function () use ($input, $structuredAddress, $locationAddress): User {
+        $admin = DB::transaction(function () use ($input, $structuredAddress, $locationAddress): User {
 
             MinistrySetting::create([
                 'id' => MinistrySetting::SINGLETON_ID,
@@ -259,5 +260,12 @@ class InstallMinistry
 
             return $admin;
         });
+        try {
+            $this->webPushCredentials->get();
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        return $admin;
     }
 }

@@ -3,11 +3,11 @@
         <div class="worship-main">
             @php($interactiveOnly = $service->service_type === 'meeting')
             @php($hybridService = $service->service_type === 'hybrid')
-            <div class="worship-intro"><p class="worship-eyebrow">{{ $service->state === 'live' ? 'LIVE NOW' : 'SERVICE UPDATE' }}</p><h1>{{ $service->title }}</h1><p data-media-message>{{ $interactiveOnly ? 'This is a hosted interactive gathering. Sign in to join the Zoom-powered room.' : $media['message'] }}</p></div>
+            <div class="worship-intro"><p class="worship-eyebrow">{{ $service->state === 'live' ? 'LIVE NOW' : 'PROGRAM UPDATE' }}</p><h1>{{ $service->title }}</h1><p data-media-message>{{ $interactiveOnly ? 'This is a hosted interactive gathering. Sign in to join the Zoom-powered room.' : $media['message'] }}</p></div>
             @if($interactiveOnly && $meeting)
                 <div class="worship-fallback worship-interactive-entry"><span class="worship-fallback-icon" aria-hidden="true">◌</span><strong>Join the interactive gathering</strong><p>Camera, microphone, chat, host admission, and prayer ministry happen in the ministry’s Zoom-powered room.</p><a class="button" href="{{ auth()->check() ? route('meetings.show', $meeting->id) : route('login') }}">{{ auth()->check() ? 'Join interactive meeting' : 'Sign in to join' }}</a></div>
             @elseif($media['state']!=='unavailable'&&in_array($media['playback_type'],['youtube','vimeo'],true))
-                <div class="worship-player"><iframe src="{{ $media['playback_url'] }}" title="Live service video" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe></div>
+                <div class="worship-player"><iframe src="{{ $media['playback_url'] }}" title="Live program video" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe></div>
             @elseif($media['state']!=='unavailable'&&$media['playback_type']==='hls')
                 <div class="worship-player worship-hls-player"><video controls autoplay playsinline data-primary-player>@if($media['captions_url'])<track kind="captions" src="{{ $media['captions_url'] }}" default>@endif<source src="{{ $media['playback_url'] }}" type="application/vnd.apple.mpegurl"></video></div>
                 @if($media['lower_bandwidth_url'])<button class="worship-bandwidth-button" type="button" data-low-bandwidth data-url="{{ $media['lower_bandwidth_url'] }}">Use lower-bandwidth playback</button>@endif
@@ -19,16 +19,16 @@
         </div>
 
         <aside class="worship-panel worship-interaction-panel">
-            <div class="worship-panel-heading"><div><span class="status-badge" data-room-status>{{ $service->state === 'live' ? 'Live room' : 'Service interrupted' }}</span><h2>Worship together</h2></div><span class="worship-refresh">Refreshes every 10s</span></div>
+            <div class="worship-panel-heading"><div><span class="status-badge" data-room-status>{{ $service->state === 'live' ? 'Live room' : 'Program interrupted' }}</span><h2>Worship together</h2></div><span class="worship-refresh">Refreshes every 10s</span></div>
             @if($service->state === 'live')
-                <div class="worship-actions" aria-label="Service responses">
+                <div class="worship-actions" aria-label="Program responses">
                     <button type="button" data-response-kind="newcomer">I’m new</button><button type="button" data-response-kind="speak_to_someone">Speak to someone</button><button type="button" data-response-kind="join_department">Find a department</button>
                 </div>
                 <div class="worship-tabs" role="tablist"><button type="button" role="tab" aria-selected="true" data-room-tab="chat">Chat</button><button type="button" role="tab" aria-selected="false" data-room-tab="polls">Polls</button><button type="button" role="tab" aria-selected="false" data-room-tab="prayer">Prayer</button></div>
                 <section data-room-panel="chat" class="worship-tab-panel">
                     <div class="worship-chat-feed" data-chat-feed aria-live="polite"><p class="worship-loading">Loading chat…</p></div>
                     <form class="worship-chat-form" data-chat-form><input name="display_name" maxlength="80" placeholder="Your name" aria-label="Your name" required><input name="content" maxlength="1000" placeholder="Share an encouraging message" aria-label="Chat message" required><button class="button" type="submit">Send</button></form>
-                    <p class="worship-form-note" data-chat-note>Chat is moderated by the service team.</p>
+                    <p class="worship-form-note" data-chat-note>Chat is moderated by the program team.</p>
                 </section>
                 <section data-room-panel="polls" class="worship-tab-panel" hidden><div data-polls><p class="worship-loading">Looking for live polls…</p></div></section>
                 <section data-room-panel="prayer" class="worship-tab-panel" hidden>
@@ -37,7 +37,7 @@
                 </section>
                 <section class="worship-response-sheet" data-response-sheet hidden><div><button type="button" class="worship-sheet-close" data-response-close aria-label="Close">×</button><p>CONNECT</p><h3 data-response-title>We’re glad you’re here</h3><form data-response-form><input name="name" maxlength="160" placeholder="Your name"><input name="email" type="email" maxlength="254" placeholder="Email address"><input name="phone" maxlength="40" placeholder="Phone (optional)"><label class="worship-consent"><input type="checkbox" name="consent_to_contact" checked> I agree to be contacted about this request.</label><button class="button" type="submit">Send request</button></form><p class="worship-form-note" data-response-note></p></div></section>
             @else
-                <div class="worship-incident"><span aria-hidden="true">!</span><div><strong>We are working on the broadcast.</strong><p>Connection and prayer options will return when the service is restored.</p></div></div>
+                <div class="worship-incident"><span aria-hidden="true">!</span><div><strong>We are working on the broadcast.</strong><p>Connection and prayer options will return when the program is restored.</p></div></div>
                 <a class="button public-action" href="{{ route('public.events') }}">Explore upcoming events</a>
             @endif
         </aside>

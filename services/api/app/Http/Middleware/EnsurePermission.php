@@ -18,6 +18,9 @@ class EnsurePermission
         }
 
         if (! $this->permissions->allows($request->user(), $permission)) {
+            if (! $request->expectsJson() && ! $request->is('api/*')) {
+                return response()->view('errors.403', ['homeUrl' => route('member.home')], 403);
+            }
             return response()->json(['error' => ['code' => 'forbidden', 'message' => 'You do not have access to this action.', 'fields' => (object) []]], 403);
         }
 

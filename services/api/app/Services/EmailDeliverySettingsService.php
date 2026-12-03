@@ -93,7 +93,7 @@ class EmailDeliverySettingsService
             $this->auditTest($setting->id, $actor, true, $ipAddress);
         } catch (Throwable $error) {
             $setting->forceFill(['last_tested_at' => now(), 'last_test_status' => 'failed', 'last_test_error' => Str::limit($this->safeError($error), 500, '')])->save();
-            Log::warning('Ministry test email was rejected by the configured mail transport.', ['provider' => $setting->provider, 'recipient' => $recipient, 'error' => $this->safeError($error)]);
+            Log::warning('Ministry test email was rejected by the configured mail transport.', ['provider' => $setting->provider, 'recipient' => $recipient, 'failure_code' => class_basename($error)]);
             $this->auditTest($setting->id, $actor, false, $ipAddress);
             throw ValidationException::withMessages(['test_email' => 'The test email could not be sent. '.$this->safeError($error)]);
         }
@@ -150,7 +150,16 @@ class EmailDeliverySettingsService
 
     private function safeError(Throwable $error): string
     {
-        $message = preg_replace('/(password|token|key|secret)=?[^\s;]*/i', '$1=[redacted]', $error->getMessage());
-        return filled($message) ? (string) $message : 'Check the provider credentials, sender identity, port, and encryption settings.';
+        $message = strtolower($error->getMessage());
+        if (str_contains($message, 'auth') || str_contains($message, '535') || str_contains($message, 'credentials')) {
+            return 'The mail server rejected the login details. Check the username and password or API key.';
+        }
+        if (str_contains($message, 'certificate') || str_contains($message, 'tls') || str_contains($message, 'ssl')) {
+            return 'The secure mail connection failed. Check the encryption setting and provider instructions.';
+        }
+        if (str_contains($message, 'connect') || str_contains($message, 'timeout') || str_contains($message, 'timed out')) {
+            return 'The mail server could not be reached. Check the host, port, and hosting outbound-mail rules.';
+        }
+        return 'The mail provider did not accept the message. Check the delivery settings and try again.';
     }
 }

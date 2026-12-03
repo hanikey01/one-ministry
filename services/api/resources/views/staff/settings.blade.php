@@ -2,6 +2,7 @@
     <header class="workspace-page-heading staff-page-command"><div><p>ADMINISTRATION</p><h1>Appearance & brand</h1><span>Manage your ministry identity and the shared application theme used across every experience.</span></div><a class="button button-secondary" href="{{ route('public.home') }}" target="_blank"><x-ui.icon name="external" :size="16"/> View public site</a></header>
     @if(session('status'))<div class="form-success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="form-errors" role="alert">{{ $errors->first() }}</div>@endif
+    <section class="appearance-panel"><div class="appearance-panel-heading"><span><x-ui.icon name="security"/></span><div><h2>Browser notifications</h2><p>{{ $webPushReady ? 'Ready for members to enable in their profile settings. Each browser asks the member for permission.' : 'Complete the pending database migrations to initialize this installation’s browser notification keys.' }}</p></div></div></section>
     <form class="appearance-stack" method="POST" action="{{ route('staff.settings.update') }}" enctype="multipart/form-data" data-appearance-settings>
         @csrf @method('PUT')
         <div class="appearance-stack">

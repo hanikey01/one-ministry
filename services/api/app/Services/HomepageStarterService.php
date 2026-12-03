@@ -18,7 +18,7 @@ final class HomepageStarterService
                     'slide_one_type' => 'flyer', 'slide_one_presentation' => 'editorial', 'slide_one_media_url' => '/images/pages/home-arrival-hero.png',
                     'slide_one_title' => 'A place to know God and find community.',
                     'slide_one_body' => '',
-                    'slide_one_button_label' => 'View service times', 'slide_one_button_url' => '/service-times',
+                    'slide_one_button_label' => 'View programs', 'slide_one_button_url' => '/programs',
                     'slide_two_type' => 'flyer', 'slide_two_presentation' => 'editorial', 'slide_two_media_url' => '/images/pages/home-community-carousel.png',
                     'slide_two_title' => 'There is room for you here.',
                     'slide_two_body' => '',

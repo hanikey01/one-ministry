@@ -30,6 +30,14 @@ function installerWriteEnv(string $contents, string $key, string $value): string
         : rtrim($contents)."\n{$line}\n";
 }
 
+function installerEnvValue(string $contents, string $key): ?string
+{
+    if (! preg_match('/^'.preg_quote($key, '/').'=(.*)$/m', $contents, $matches)) return null;
+    $value = trim($matches[1]);
+    return str_starts_with($value, '"') && str_ends_with($value, '"')
+        ? stripcslashes(substr($value, 1, -1)) : $value;
+}
+
 function installerLog(string $logPath, Throwable $exception, string $commandOutput = ''): void
 {
     $directory = dirname($logPath);
@@ -52,6 +60,9 @@ function installerPreflight(string $basePath, string $driver = 'mysql'): array
     $failures = [];
     if (PHP_VERSION_ID < 80401) {
         $failures[] = 'PHP 8.4.1 or later is required.';
+    }
+    if (PHP_OS_FAMILY === 'Windows' || ! function_exists('proc_open')) {
+        $failures[] = 'This hosting account cannot activate the five-minute scheduler automatically.';
     }
     $requiredExtensions = ['pdo', $driver === 'pgsql' ? 'pdo_pgsql' : 'pdo_mysql', 'openssl', 'fileinfo', 'dom', 'session', 'tokenizer'];
     foreach ($requiredExtensions as $extension) {
@@ -136,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'APP_ENV' => 'production',
                 'APP_DEBUG' => 'false',
                 'APP_URL' => $appUrl,
-                'APP_KEY' => 'base64:'.base64_encode(random_bytes(32)),
+                'APP_KEY' => installerEnvValue($env, 'APP_KEY') ?: 'base64:'.base64_encode(random_bytes(32)),
                 'DB_CONNECTION' => $driver,
                 'DB_HOST' => $host,
                 'DB_PORT' => (string) $port,
@@ -212,6 +223,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (is_file($configCache)) {
                 @unlink($configCache);
             }
+            (new \App\Services\HostCronProvisioner())->install($basePath, $driver);
             if (! is_dir(dirname($lockPath)) && ! mkdir(dirname($lockPath), 0775, true)) {
                 throw new RuntimeException('The installer could not create storage/app.');
             }

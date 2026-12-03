@@ -17,8 +17,8 @@ final class AboutPageStarterService
                     'eyebrow' => 'ABOUT US',
                     'title' => 'A community shaped by faith, hope, and love.',
                     'body' => 'Discover the story, values, and people that shape this ministry.',
-                    'button_label' => 'View service times',
-                    'button_url' => '/service-times',
+                    'button_label' => 'View programs',
+                    'button_url' => '/programs',
                 ], [
                     'text_color' => '#ffffff',
                     'button_background' => 'surface',

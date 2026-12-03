@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (relative) => fs.readFileSync(path.join(root, relative), 'utf8');
 
-test('public service-time surfaces use the shared viewer-time contract', () => {
+test('public program surfaces use the shared viewer-time contract', () => {
     const component = read('resources/views/components/ui/viewer-time.blade.php');
-    const dedicated = read('resources/views/public/service-times.blade.php');
+    const dedicated = read('resources/views/public/programs.blade.php');
     const homepage = read('resources/views/public/home.blade.php');
     const pageElement = read('resources/views/public/partials/page-element.blade.php');
     const script = read('resources/js/app.js');

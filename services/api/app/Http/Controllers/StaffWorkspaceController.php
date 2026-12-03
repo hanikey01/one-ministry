@@ -33,10 +33,12 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Throwable;
 
 class StaffWorkspaceController extends Controller
 {
@@ -67,7 +69,7 @@ class StaffWorkspaceController extends Controller
         $zoom = app(ZoomVideoSdkSettingsService::class)->setting();
         $homepagePages = DB::table('pages')->where('status', 'published')->orderBy('title')->get(['id', 'title', 'slug']);
 
-        return view('staff.settings', ['settings' => MinistrySetting::findOrFail(MinistrySetting::SINGLETON_ID), 'homepagePages' => $homepagePages, 'user' => $request->user(), 'zoomVideoSdk' => $zoom]);
+        return view('staff.settings', ['settings' => MinistrySetting::findOrFail(MinistrySetting::SINGLETON_ID), 'homepagePages' => $homepagePages, 'user' => $request->user(), 'zoomVideoSdk' => $zoom, 'webPushReady' => app(\App\Services\WebPushCredentials::class)->get() !== null]);
     }
 
     public function storeNextStepOption(Request $request): RedirectResponse
@@ -211,7 +213,7 @@ class StaffWorkspaceController extends Controller
 
         $locations = DB::table('locations')->where('is_public', true)->orderBy('name')->get(['id', 'name']);
 
-        return view('staff.services', compact('settings', 'recurringServices', 'oneTimeServices', 'locations', 'interactiveMeetingsEnabled') + ['user' => $request->user()]);
+        return view('staff.programs', compact('settings', 'recurringServices', 'oneTimeServices', 'locations', 'interactiveMeetingsEnabled') + ['user' => $request->user()]);
     }
 
     public function serviceDesk(Request $request, ServiceOccurrence $service): View
@@ -282,6 +284,29 @@ class StaffWorkspaceController extends Controller
         });
 
         return to_route('staff.services.show', $service)->with('status', 'Zoom interactive room created for this service.');
+    }
+
+    public function updateServiceZoomLink(Request $request, ServiceOccurrence $service): RedirectResponse
+    {
+        $data = $request->validate(['external_zoom_join_url' => ['nullable', 'url:https', 'max:2048']]);
+        $url = trim((string) ($data['external_zoom_join_url'] ?? ''));
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if ($url !== '' && $host !== 'zoom.us' && ! str_ends_with($host, '.zoom.us')) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'external_zoom_join_url' => 'Enter an HTTPS Zoom join link ending in zoom.us.',
+            ]);
+        }
+        $wasConfigured = filled($service->external_zoom_join_url);
+        $service->update(['external_zoom_join_url' => $url ?: null]);
+        DB::table('audit_events')->insert([
+            'id' => (string) Str::uuid(), 'actor_user_id' => $request->user()->id,
+            'action' => 'service.external_zoom_link_updated', 'subject_type' => 'service_occurrence',
+            'subject_id' => $service->id,
+            'changes_json' => json_encode(['was_configured' => $wasConfigured, 'configured' => $url !== ''], JSON_THROW_ON_ERROR),
+            'ip_address' => $request->ip(), 'created_at' => now(),
+        ]);
+
+        return to_route('staff.services.show', $service)->with('status', $url ? 'Zoom join link saved.' : 'Zoom join link removed.');
     }
 
     public function updateServiceExperience(Request $request, ServiceOccurrence $service): RedirectResponse
@@ -537,9 +562,11 @@ class StaffWorkspaceController extends Controller
             'duration_minutes' => ['nullable', 'integer', 'min:15', 'max:720'], 'rehearsal_mode' => ['nullable', 'boolean'],
         ]);
         if ($data['schedule_kind'] === 'one_time') {
-            ServiceOccurrence::create(['title' => $data['title'], 'service_type' => $data['service_type'], 'timezone' => $data['timezone'], 'location_id' => $data['location_id'] ?? null, 'starts_at' => $data['starts_at'], 'ends_at' => $data['ends_at'] ?? null, 'rehearsal_mode' => $request->boolean('rehearsal_mode'), 'state' => 'scheduled']);
+            $startsAt = $this->localDateTimeToUtc($data['starts_at'], $data['timezone']);
+            $endsAt = filled($data['ends_at'] ?? null) ? $this->localDateTimeToUtc($data['ends_at'], $data['timezone']) : null;
+            ServiceOccurrence::create(['title' => $data['title'], 'service_type' => $data['service_type'], 'timezone' => $data['timezone'], 'location_id' => $data['location_id'] ?? null, 'starts_at' => $startsAt, 'ends_at' => $endsAt, 'rehearsal_mode' => $request->boolean('rehearsal_mode'), 'state' => 'scheduled']);
 
-            return to_route('staff.services')->with('status', 'One-time service scheduled.');
+            return to_route('staff.services')->with('status', 'One-time program scheduled.');
         }
         $scheduleId = (string) Str::uuid();
         $duration = (int) ($data['duration_minutes'] ?? 90);
@@ -555,7 +582,32 @@ class StaffWorkspaceController extends Controller
             }
         });
 
-        return to_route('staff.services')->with('status', 'Weekly service schedule created for the next 13 weeks.');
+        return to_route('staff.services')->with('status', 'Weekly program schedule created for the next 13 weeks.');
+    }
+
+    public function updateOneTimeService(Request $request, string $service): RedirectResponse
+    {
+        $record = DB::table('service_occurrences')->whereNull('service_schedule_id')->where('id', $service)->first();
+        abort_unless($record, 404);
+        $request->session()->flash('service_editor', $service);
+        $data = $request->validate(['title' => ['required', 'string', 'max:160'], 'service_type' => ['required', 'string', 'in:broadcast,meeting,hybrid,in_person'], 'timezone' => ['required', 'timezone'], 'location_id' => ['nullable', 'uuid', 'exists:locations,id'], 'starts_at' => ['required', 'date'], 'ends_at' => ['nullable', 'date', 'after:starts_at'], 'state' => ['required', 'in:scheduled,ready,cancelled']]);
+        DB::table('service_occurrences')->where('id', $service)->update(['title' => $data['title'], 'service_type' => $data['service_type'], 'timezone' => $data['timezone'], 'location_id' => $data['location_id'] ?? null, 'starts_at' => $this->localDateTimeToUtc($data['starts_at'], $data['timezone']), 'ends_at' => filled($data['ends_at'] ?? null) ? $this->localDateTimeToUtc($data['ends_at'], $data['timezone']) : null, 'state' => $data['state'], 'updated_at' => now()]);
+        return to_route('staff.services')->with('status', 'One-time program updated.');
+    }
+
+    public function destroyOneTimeService(string $service): RedirectResponse
+    {
+        $record = DB::table('service_occurrences')->whereNull('service_schedule_id')->where('id', $service)->first();
+        abort_unless($record, 404);
+        abort_if(in_array($record->state, ['live', 'completed'], true), 409, 'Live or completed service records cannot be deleted.');
+        DB::table('service_occurrences')->where('id', $service)->delete();
+        return to_route('staff.services')->with('status', 'One-time program removed.');
+    }
+
+    private function localDateTimeToUtc(string $value, string $timezone): CarbonImmutable
+    {
+        $format = str_contains($value, 'T') ? 'Y-m-d\\TH:i' : 'Y-m-d H:i';
+        return CarbonImmutable::createFromFormat($format, substr($value, 0, 16), $timezone)->utc();
     }
 
     public function updateServiceSchedule(Request $request, string $schedule): RedirectResponse
@@ -609,7 +661,7 @@ class StaffWorkspaceController extends Controller
             }
         });
 
-        return to_route('staff.services')->with('status', 'Recurring service updated.');
+        return to_route('staff.services')->with('status', 'Recurring program updated.');
     }
 
     public function destroyServiceSchedule(string $schedule): RedirectResponse
@@ -619,7 +671,7 @@ class StaffWorkspaceController extends Controller
             DB::table('service_schedules')->where('id', $schedule)->delete();
         });
 
-        return to_route('staff.services')->with('status', 'Recurring service removed. Historical service records were kept.');
+        return to_route('staff.services')->with('status', 'Recurring program removed. Historical records were kept.');
     }
 
     public function content(Request $request): View
@@ -951,7 +1003,16 @@ class StaffWorkspaceController extends Controller
             return to_route('staff.security')->with('security_notice', 'Email delivery is not active. Ask a ministry administrator to configure it before requesting verification.');
         }
 
-        $verification->request($request->user());
+        try {
+            $verification->request($request->user());
+        } catch (Throwable $error) {
+            Log::warning('Staff email verification could not be sent.', [
+                'user_id' => $request->user()->id,
+                'failure_code' => class_basename($error),
+            ]);
+
+            return to_route('staff.security')->with('security_notice', 'The verification email could not be sent. Ask a ministry administrator to check the email connection.');
+        }
 
         return to_route('staff.security')->with('status', 'A verification link has been sent to '.$request->user()->email.'.');
     }

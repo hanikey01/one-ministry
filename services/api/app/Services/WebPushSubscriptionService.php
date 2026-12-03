@@ -9,11 +9,11 @@ use Illuminate\Support\Str;
 
 final class WebPushSubscriptionService
 {
+    public function __construct(private readonly WebPushCredentials $credentials) {}
+
     public function configured(): bool
     {
-        return filled(config('ministry.web_push.subject'))
-            && filled(config('ministry.web_push.public_key'))
-            && filled(config('ministry.web_push.private_key'));
+        return $this->credentials->get() !== null;
     }
 
     public function store(User $user, array $subscription): string

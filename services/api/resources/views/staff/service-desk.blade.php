@@ -1,4 +1,4 @@
-<x-layouts.workspace :title="$service->title" :ministry-name="$settings->name" :user-name="$user->name" user-role="Service producer">
+<x-layouts.workspace :title="$service->title" :ministry-name="$settings->name" :user-name="$user->name" user-role="Program producer">
     <header class="workspace-page-heading producer-heading">
         <p>PRODUCER DESK</p>
         <h1>{{ $service->title }}</h1>
@@ -9,14 +9,16 @@
 
     @php($usesBroadcast = in_array($service->service_type, ['broadcast', 'hybrid'], true))
     @php($usesMeeting = $interactiveMeetingsEnabled && in_array($service->service_type, ['meeting', 'hybrid'], true))
-    <section class="producer-status-strip" aria-label="Service status">
-        <div><small>Service</small><strong class="stream-state stream-state-{{ $service->state }}">{{ str($service->state)->headline() }}</strong></div>
+    <section class="producer-status-strip" aria-label="Program status">
+        <div><small>Program</small><strong class="stream-state stream-state-{{ $service->state }}">{{ str($service->state)->headline() }}</strong></div>
         <div><small>Ingest</small><strong class="stream-state stream-state-{{ $session?->ingest_health ?? 'unknown' }}">{{ str($session?->ingest_health ?? 'not configured')->headline() }}</strong></div>
         <div><small>Viewer playback</small><strong class="stream-state stream-state-{{ $session?->playback_health ?? 'unknown' }}">{{ str($session?->playback_health ?? 'not configured')->headline() }}</strong></div>
         <div><small>Last check</small><strong>{{ $session?->last_probed_at ? \Illuminate\Support\Carbon::parse($session->last_probed_at)->timezone($settings->timezone)->format('g:i A') : 'Not yet checked' }}</strong></div>
     </section>
 
-    <section class="producer-card producer-experience-card"><div class="producer-card-heading"><div><p>PUBLIC ENTRY</p><h2>Service experience</h2></div><span>{{ str($service->service_type)->replace('_', ' ')->headline() }}</span></div><p class="producer-copy">{{ $service->service_type === 'broadcast' ? 'Join worship opens the public broadcast only.' : ($service->service_type === 'meeting' ? 'Join worship opens the Zoom interactive meeting only.' : ($service->service_type === 'hybrid' ? 'Join worship opens the broadcast first, with a separate interactive-room action.' : 'This service has no online entry point.')) }}</p><form class="producer-inline-form" method="POST" action="{{ route('staff.services.experience.update', $service) }}">@csrf @method('PATCH')<label>Primary experience<select name="service_type"><option value="broadcast" @selected($service->service_type === 'broadcast')>Broadcast only</option>@if($interactiveMeetingsEnabled)<option value="meeting" @selected($service->service_type === 'meeting')>Interactive Zoom meeting only</option><option value="hybrid" @selected($service->service_type === 'hybrid')>Broadcast + interactive room</option>@endif<option value="in_person" @selected($service->service_type === 'in_person')>In person only</option></select></label><button class="button button-secondary">Save experience</button></form></section>
+    <section class="producer-card producer-experience-card"><div class="producer-card-heading"><div><p>PUBLIC ENTRY</p><h2>Program experience</h2></div><span>{{ str($service->service_type)->replace('_', ' ')->headline() }}</span></div><p class="producer-copy">{{ $service->service_type === 'broadcast' ? 'Join worship opens the public broadcast only.' : ($service->service_type === 'meeting' ? 'Join worship opens the Zoom interactive meeting only.' : ($service->service_type === 'hybrid' ? 'Join worship opens the broadcast first, with a separate interactive-room action.' : 'This program has no online entry point.')) }}</p><form class="producer-inline-form" method="POST" action="{{ route('staff.services.experience.update', $service) }}">@csrf @method('PATCH')<label>Primary experience<select name="service_type"><option value="broadcast" @selected($service->service_type === 'broadcast')>Broadcast only</option>@if($interactiveMeetingsEnabled)<option value="meeting" @selected($service->service_type === 'meeting')>Interactive Zoom meeting only</option><option value="hybrid" @selected($service->service_type === 'hybrid')>Broadcast + interactive room</option>@endif<option value="in_person" @selected($service->service_type === 'in_person')>In person only</option></select></label><button class="button button-secondary">Save experience</button></form></section>
+
+    <section class="producer-card"><div class="producer-card-heading"><div><p>EXTERNAL LIVE MEETING</p><h2>Zoom join link</h2></div></div><p class="producer-copy">Add your ministry’s existing Zoom meeting link. When this program is live, visitors can open it from Programs. Zoom controls admission and meeting security; joining this link does not record attendance here.</p><form class="settings-form producer-form" method="POST" action="{{ route('staff.services.zoom-link.update', $service) }}">@csrf @method('PUT')<label class="field-wide">HTTPS Zoom join link<input type="url" name="external_zoom_join_url" value="{{ old('external_zoom_join_url', $service->external_zoom_join_url) }}" placeholder="https://us02web.zoom.us/j/…"></label><button class="button button-secondary" type="submit">Save Zoom link</button></form></section>
 
     <div class="producer-grid producer-grid-expanded">
         @if($usesBroadcast)<section class="producer-card">
@@ -34,7 +36,7 @@
         </section>@endif
 
         <aside class="producer-side producer-control-card">
-            <div class="producer-card-heading"><div><p>GO LIVE CHECKLIST</p><h2>Operate the service</h2></div></div>
+            <div class="producer-card-heading"><div><p>GO LIVE CHECKLIST</p><h2>Operate the program</h2></div></div>
             @if($session)
                 <form class="producer-inline-form" method="POST" action="{{ route('staff.services.stream.probe', $service) }}">@csrf<button class="button button-secondary">Run playback check <span aria-hidden="true">↗</span></button></form>
                 <form class="settings-form producer-health-form" method="POST" action="{{ route('staff.services.stream.health', $service) }}">@csrf @method('PATCH')
@@ -48,11 +50,11 @@
             @endif
             @if($nextStates !== [])
                 <form class="producer-transition-form" method="POST" action="{{ route('staff.services.transition',$service) }}">@csrf
-                    <label>Next service state<select name="state">@foreach($nextStates as $state)<option value="{{ $state }}">{{ str($state)->headline() }}</option>@endforeach</select></label>
-                    <button class="button">Update service state</button>
+                    <label>Next program state<select name="state">@foreach($nextStates as $state)<option value="{{ $state }}">{{ str($state)->headline() }}</option>@endforeach</select></label>
+                    <button class="button">Update program state</button>
                 </form>
             @else
-                <p class="producer-empty">This service is {{ str($service->state)->lower() }} and has no further lifecycle transition.</p>
+                <p class="producer-empty">This program is {{ str($service->state)->lower() }} and has no further lifecycle transition.</p>
             @endif
             @if(in_array($service->state,['live','interrupted'],true))<a class="button producer-watch-link" target="_blank" rel="noopener" href="{{ route('public.worship',$service) }}">Open public worship room <span aria-hidden="true">↗</span></a>@endif
         </aside>
@@ -61,10 +63,10 @@
     @if($usesMeeting)<section class="producer-card producer-meeting-card">
         <div class="producer-card-heading"><div><p>INTERACTIVE ROOM</p><h2>Zoom Video SDK meeting</h2></div><span class="{{ $zoomReady ? 'stream-state stream-state-healthy' : 'stream-state stream-state-unknown' }}">{{ $zoomReady ? 'Ready to use' : 'Setup required' }}</span></div>
         @if($meeting)
-            <p class="producer-copy">This service has a separate interactive room for hosted discussion, prayer ministry, or a small gathering. It remains distinct from the public broadcast.</p>
+            <p class="producer-copy">This program has a separate interactive room for hosted discussion, prayer ministry, or a small gathering. It remains distinct from the public broadcast.</p>
             <div class="producer-meeting-actions"><a class="button" href="{{ route('meetings.show', $meeting->id) }}">Open interactive room <span aria-hidden="true">↗</span></a><span>Entry: {{ str($meeting->entry_policy)->replace('_', ' ')->headline() }} · Participant media: {{ str($meeting->participant_media_policy)->replace('_', ' ')->headline() }}</span></div>
         @elseif($zoomReady)
-            <p class="producer-copy">Create one Zoom-powered room for this service. Members join through the ministry interface; hosts admit people and control the room separately from the broadcast.</p>
+            <p class="producer-copy">Create one Zoom-powered room for this program. Members join through the ministry interface; hosts admit people and control the room separately from the broadcast.</p>
             <form method="POST" action="{{ route('staff.services.meeting.create', $service) }}">@csrf<button class="button">Create interactive room <span aria-hidden="true">→</span></button></form>
         @else
             <p class="producer-copy">Interactive rooms are disabled until this ministry connects its own Zoom Video SDK account. The broadcast setup above works independently.</p>

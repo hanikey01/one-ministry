@@ -11,7 +11,7 @@ class ViewerTimeBladeTest extends TestCase
     {
         $paths = [
             'views/components/ui/viewer-time.blade.php',
-            'views/public/service-times.blade.php',
+            'views/public/programs.blade.php',
             'views/public/home.blade.php',
             'views/public/partials/page-element.blade.php',
         ];

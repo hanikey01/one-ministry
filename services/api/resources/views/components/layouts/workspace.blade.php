@@ -25,7 +25,7 @@
                 <div class="workspace-sidebar-actions"><a href="{{ route('public.home') }}"><x-ui.icon name="external"/><span>Visit public site</span></a><form method="POST" action="{{ route('logout') }}">@csrf<button type="submit"><x-ui.icon name="security"/><span>Sign out</span></button></form></div>
                 <div class="workspace-account"><span class="workspace-account-avatar">@if($authenticatedPersonAvatarUrl)<img src="{{ $authenticatedPersonAvatarUrl }}" alt="">@else{{ mb_strtoupper(mb_substr(auth()->user()?->name ?? 'M', 0, 1)) }}@endif</span><div><strong>{{ auth()->user()?->name ?? 'Member' }}</strong><small>Member community</small></div><a href="{{ route('member.profile') }}" wire:navigate.hover aria-label="Open profile"><x-ui.icon name="settings" :size="16"/></a></div>
             @else
-                <div class="workspace-sidebar-actions"><a href="{{ route('public.home') }}" target="_blank"><x-ui.icon name="external"/><span>View public site</span></a></div>
+                <div class="workspace-sidebar-actions"><a href="{{ route('public.home') }}" target="_blank"><x-ui.icon name="external"/><span>View public site</span></a><form method="POST" action="{{ route('logout') }}">@csrf<button type="submit"><x-ui.icon name="security"/><span>Sign out</span></button></form></div>
                 <div class="workspace-account"><span>{{ $userInitials ?? 'AD' }}</span><div><strong>{{ $userName ?? 'Administrator' }}</strong><small>{{ $userRole ?? 'Staff workspace' }}</small></div><a href="{{ route('staff.security') }}" wire:navigate.hover aria-label="Open account security"><x-ui.icon name="settings" :size="16"/></a></div>
             @endif
         </aside>

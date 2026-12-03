@@ -451,7 +451,7 @@ class PageWorkspaceController extends Controller
         $documents = [
             'visit' => [
                 $this->starterSection([$this->starterColumn([$hero('PLAN A VISIT', 'Know what to expect before you arrive.', 'Add the practical details that help a first visit feel simple and welcoming.', 'Find a location', '/locations')])], $leadSettings),
-                $this->starterSection([$this->starterColumn([$this->starterElement('service_times', ['title' => 'Choose a gathering', 'body' => 'Public service times from the ministry schedule appear here.'])])], $standardSettings),
+                $this->starterSection([$this->starterColumn([$this->starterElement('programs', ['title' => 'Choose a gathering', 'body' => 'Public programs from the ministry schedule appear here.'])])], $standardSettings),
                 $this->starterSection([
                     $this->starterColumn([$feature('location', 'Arrival and parking', 'Explain where to enter, park, and ask for assistance.')]),
                     $this->starterColumn([$feature('people', 'Children and families', 'Describe check-in and age-appropriate ministry without making assumptions.')]),

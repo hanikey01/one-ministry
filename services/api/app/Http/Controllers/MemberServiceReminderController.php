@@ -12,6 +12,60 @@ use Illuminate\Validation\ValidationException;
 
 final class MemberServiceReminderController extends Controller
 {
+    public function preferences(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $personId = DB::table('people')->where('user_id', $request->user()->id)->value('id');
+        abort_unless($personId, 404);
+        $values = ['program_reminders_enabled' => (bool) $data['enabled'], 'updated_at' => now()];
+        if (DB::table('notification_preferences')->where('person_id', $personId)->exists()) {
+            DB::table('notification_preferences')->where('person_id', $personId)->update($values);
+        } else {
+            DB::table('notification_preferences')->insert([...$values, 'id' => (string) Str::uuid(), 'person_id' => $personId, 'created_at' => now()]);
+        }
+
+        return to_route('member.profile')->with('status', $data['enabled'] ? 'Program reminders are on.' : 'Program reminders are off.');
+    }
+
+    public function timing(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['lead_minutes' => ['required', Rule::in([60, 1440])], 'enabled' => ['required', 'boolean']]);
+        $personId = DB::table('people')->where('user_id', $request->user()->id)->value('id');
+        abort_unless($personId, 404);
+        $column = (int) $data['lead_minutes'] === 1440 ? 'program_reminders_day_enabled' : 'program_reminders_hour_enabled';
+        $values = [$column => (bool) $data['enabled'], 'updated_at' => now()];
+        if (DB::table('notification_preferences')->where('person_id', $personId)->exists()) {
+            DB::table('notification_preferences')->where('person_id', $personId)->update($values);
+        } else {
+            DB::table('notification_preferences')->insert([...$values, 'id' => (string) Str::uuid(), 'person_id' => $personId, 'created_at' => now()]);
+        }
+
+        return to_route('member.profile')->with('status', 'Your program reminder timing was saved.');
+    }
+
+    public function mute(Request $request, string $occurrence): RedirectResponse
+    {
+        $personId = DB::table('people')->where('user_id', $request->user()->id)->value('id');
+        abort_unless($personId, 404);
+        $eligible = DB::table('service_occurrences')->where('id', $occurrence)->where('rehearsal_mode', false)
+            ->whereIn('state', ['scheduled', 'ready'])->where('starts_at', '>', now())->exists();
+        abort_unless($eligible, 404);
+        DB::table('program_reminder_mutes')->insertOrIgnore([
+            'person_id' => $personId, 'service_occurrence_id' => $occurrence, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return to_route('member.profile')->with('status', 'Reminders for this program are off.');
+    }
+
+    public function unmute(Request $request, string $occurrence): RedirectResponse
+    {
+        $personId = DB::table('people')->where('user_id', $request->user()->id)->value('id');
+        abort_unless($personId, 404);
+        DB::table('program_reminder_mutes')->where('person_id', $personId)->where('service_occurrence_id', $occurrence)->delete();
+
+        return to_route('member.profile')->with('status', 'Reminders for this program are on.');
+    }
+
     public function store(Request $request, EmailDeliverySettingsService $delivery): RedirectResponse
     {
         $data = $request->validate([

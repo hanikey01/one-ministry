@@ -40,7 +40,10 @@ class StaffAccessTest extends TestCase
         $this->get('/staff')->assertRedirect(route('login'));
 
         $user = User::factory()->create();
-        $this->actingAs($user)->get('/staff')->assertForbidden();
+        $this->actingAs($user)->get('/staff')->assertForbidden()
+            ->assertSee('You do not have access to this area.')
+            ->assertSee('href="'.route('member.home').'"', false)
+            ->assertDontSee('"code":"forbidden"', false);
         $this->actingAs($admin)->get('/staff')->assertOk()
             ->assertSee('Ministry workspace')
             ->assertSee('Good to see you, Ada.');

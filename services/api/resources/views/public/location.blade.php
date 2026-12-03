@@ -15,7 +15,7 @@
                 </dl>
                 @if($location->latitude && $location->longitude)<a class="button location-directions" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination={{ $location->latitude }},{{ $location->longitude }}"><x-ui.icon name="location" :size="17"/><span>Get directions</span></a>@elseif($location->address)<a class="button location-directions" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query={{ urlencode($location->address) }}"><x-ui.icon name="map" :size="17"/><span>Open in Google Maps</span></a>@endif
             </article>
-            <aside class="location-detail-help"><span aria-hidden="true"><x-ui.icon name="people" :size="23"/></span><h2>Need help planning?</h2><p>We would be glad to help you find the right gathering, service time, or next step.</p><a href="{{ route('public.service-times') }}">View service times <x-ui.icon name="arrow-right" :size="15"/></a></aside>
+            <aside class="location-detail-help"><span aria-hidden="true"><x-ui.icon name="people" :size="23"/></span><h2>Need help planning?</h2><p>We would be glad to help you find the right gathering, program, or next step.</p><a href="{{ route('public.programs') }}">View programs <x-ui.icon name="arrow-right" :size="15"/></a></aside>
         </div>
     </section>
 </x-layouts.public>

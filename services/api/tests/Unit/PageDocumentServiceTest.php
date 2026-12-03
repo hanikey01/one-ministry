@@ -148,7 +148,7 @@ class PageDocumentServiceTest extends TestCase
                     'elements' => [
                         ['id' => 'alert', 'type' => 'alert', 'content' => ['tone' => 'warning', 'title' => 'Weather update', 'body' => 'Please allow extra travel time.'], 'settings' => [], 'responsive' => []],
                         ['id' => 'progress', 'type' => 'progress', 'content' => ['title' => 'Fundraising', 'label' => 'Raised', 'value' => '75'], 'settings' => [], 'responsive' => []],
-                        ['id' => 'table', 'type' => 'table', 'content' => ['title' => 'Service times', 'headers' => 'Day|Time', 'rows' => "Sunday|10:00 AM\nWednesday|7:00 PM"], 'settings' => [], 'responsive' => []],
+                        ['id' => 'table', 'type' => 'table', 'content' => ['title' => 'Programs', 'headers' => 'Day|Time', 'rows' => "Sunday|10:00 AM\nWednesday|7:00 PM"], 'settings' => [], 'responsive' => []],
                     ],
                 ]],
             ]],
@@ -233,7 +233,7 @@ class PageDocumentServiceTest extends TestCase
         $this->assertSame('/images/pages/home-arrival-hero.png', $lead['content']['slide_one_media_url']);
         $this->assertSame('/images/pages/home-community-carousel.png', $lead['content']['slide_two_media_url']);
         $this->assertSame('/images/pages/home-service-carousel.png', $lead['content']['slide_three_media_url']);
-        $this->assertSame('/service-times', $lead['content']['slide_one_button_url']);
+        $this->assertSame('/programs', $lead['content']['slide_one_button_url']);
         $this->assertSame('/about-us', $lead['content']['slide_three_button_url']);
         $this->assertSame('', $lead['content']['slide_one_body']);
         $this->assertSame('', $lead['content']['slide_two_body']);
@@ -376,7 +376,7 @@ class PageDocumentServiceTest extends TestCase
         $this->assertCount(6, $document['sections']);
         $this->assertCount(1, $document['sections'][0]['columns']);
         $this->assertSame('hero', $document['sections'][0]['columns'][0]['elements'][0]['type']);
-        $this->assertSame('/service-times', $document['sections'][0]['columns'][0]['elements'][0]['content']['button_url']);
+        $this->assertSame('/programs', $document['sections'][0]['columns'][0]['elements'][0]['content']['button_url']);
         $this->assertSame('Discover the story, values, and people that shape this ministry.', $document['sections'][0]['columns'][0]['elements'][0]['content']['body']);
         $this->assertSame('auto', $document['sections'][0]['columns'][0]['elements'][0]['settings']['button_width']);
         $this->assertStringContainsString('align-content: end', $document['sections'][0]['columns'][0]['elements'][0]['settings']['custom_css']);

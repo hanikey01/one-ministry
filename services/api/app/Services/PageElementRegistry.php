@@ -20,19 +20,19 @@ final class PageElementRegistry
             'tabs'=>['title','tab_one_label','tab_one_content','tab_two_label','tab_two_content','tab_three_label','tab_three_content'],
             'social_links'=>['title','facebook_url','instagram_url','youtube_url'], 'contact_form'=>['title','body','submit_label'],
             'map_directions'=>['title','address','directions_url','button_label'], 'spacer'=>['height'], 'quote'=>['text','attribution'], 'divider'=>[],
-            'call_to_action'=>['title','body','button_label','button_url'], 'service_times'=>['title','body'], 'events'=>['title','body'], 'departments'=>['title','body'],
+            'call_to_action'=>['title','body','button_label','button_url'], 'programs'=>['title','body'], 'events'=>['title','body'], 'departments'=>['title','body'],
             'locations'=>['title','body','button_label','button_url'], 'carousel'=>['eyebrow','title','body','slide_one_type','slide_one_presentation','slide_one_media_url','slide_one_title','slide_one_body','slide_one_button_label','slide_one_button_url','slide_two_type','slide_two_presentation','slide_two_media_url','slide_two_title','slide_two_body','slide_two_button_label','slide_two_button_url','slide_three_type','slide_three_presentation','slide_three_media_url','slide_three_title','slide_three_body','slide_three_button_label','slide_three_button_url','slides','button_label','button_url'],
             'live_service'=>['title','body','button_label','button_url'], 'giving'=>['title','body','button_label','button_url'], 'prayer'=>['title','body','button_label','button_url'],
             'sermon_spotlight'=>['title','body','button_label','button_url'], 'books'=>['title','body','button_label','button_url'], 'announcements'=>['title','body'],
             'newsletter'=>['title','body'], 'next_steps'=>['title','body'], 'welcome'=>['title','body'],
             'custom'=>['title','body','button_label','button_url'],
         ];
-        $labels = ['custom_code'=>'Custom HTML / CSS / JavaScript','html'=>'HTML','rich_text'=>'Rich text','feature_list'=>'Feature list','image_card'=>'Image card','video_embed'=>'Video embed','media_text'=>'Media & text','icon_box'=>'Icon box','icon_list'=>'Icon list','social_links'=>'Social links','contact_form'=>'Contact form','map_directions'=>'Map & directions','call_to_action'=>'Call to action','service_times'=>'Service times','live_service'=>'Live service','sermon_spotlight'=>'Sermon spotlight','next_steps'=>'Next steps','custom'=>'Content card','books'=>'Books & resources'];
+        $labels = ['custom_code'=>'Custom HTML / CSS / JavaScript','html'=>'HTML','rich_text'=>'Rich text','feature_list'=>'Feature list','image_card'=>'Image card','video_embed'=>'Video embed','media_text'=>'Media & text','icon_box'=>'Icon box','icon_list'=>'Icon list','social_links'=>'Social links','contact_form'=>'Contact form','map_directions'=>'Map & directions','call_to_action'=>'Call to action','programs'=>'Programs','live_service'=>'Live service','sermon_spotlight'=>'Sermon spotlight','next_steps'=>'Next steps','custom'=>'Content card','books'=>'Books & resources'];
         $categories = [
             'advanced'=>['html','custom_code'], 'text'=>['heading','paragraph','rich_text','quote','list','accordion','tabs','feature_list','testimonial','statistics','alert','progress','table'],
             'actions'=>['button','call_to_action'], 'media'=>['image','image_card','gallery','video_embed','audio','file','media_text','carousel'],
             'visual'=>['icon','icon_box','icon_list','divider','spacer'], 'connection'=>['contact_form','map_directions','social_links','newsletter','prayer','next_steps'],
-            'ministry'=>['service_times','events','departments','locations','live_service','giving','sermon_spotlight','books','announcements','welcome','custom'],
+            'ministry'=>['programs','events','departments','locations','live_service','giving','sermon_spotlight','books','announcements','welcome','custom'],
         ];
         $features = ['live_service'=>'digital_church','giving'=>'giving','books'=>'books_library'];
         $catalog = [];
@@ -180,7 +180,7 @@ final class PageElementRegistry
     }
     private function purpose(string $type): string
     {
-        return match($type){'hero'=>'Introduce the page with its clearest message and primary action.','call_to_action'=>'Give visitors one focused next action.','media_text'=>'Explain a message with supporting visual media.','feature_list'=>'Summarize distinct benefits or expectations.','testimonial'=>'Present a staff-supplied personal account.','statistics'=>'Present verified numeric facts.','service_times'=>'Render installation service schedules.','events'=>'Render published upcoming events.','departments'=>'Render public ministry departments.','locations'=>'Render ministry locations.','custom_code','html'=>'Express an unusual design that no native element can represent.',default=>'Present '.str($type)->replace('_',' ')->toString().' content using the native page renderer.'};
+        return match($type){'hero'=>'Introduce the page with its clearest message and primary action.','call_to_action'=>'Give visitors one focused next action.','media_text'=>'Explain a message with supporting visual media.','feature_list'=>'Summarize distinct benefits or expectations.','testimonial'=>'Present a staff-supplied personal account.','statistics'=>'Present verified numeric facts.','programs'=>'Render installation service schedules.','events'=>'Render published upcoming events.','departments'=>'Render public ministry departments.','locations'=>'Render ministry locations.','custom_code','html'=>'Express an unusual design that no native element can represent.',default=>'Present '.str($type)->replace('_',' ')->toString().' content using the native page renderer.'};
     }
     /** @return array<int,string> */
     private function useCases(string $type,string $category): array
@@ -192,7 +192,7 @@ final class PageElementRegistry
     private function factualRestrictions(string $type): array
     {
         $rules=['Use only facts supplied by staff or available in approved public module data.','Do not invent people, dates, locations, promises, links, media, or ministry claims.'];
-        if(in_array($type,['statistics','testimonial','service_times','events','departments','locations'],true)) $rules[]='Never fabricate records, quotations, numbers, schedules, or availability.';
+        if(in_array($type,['statistics','testimonial','programs','events','departments','locations'],true)) $rules[]='Never fabricate records, quotations, numbers, schedules, or availability.';
         return $rules;
     }
     /** @param array<string,string> $defaults @return array<int,array<string,mixed>> */

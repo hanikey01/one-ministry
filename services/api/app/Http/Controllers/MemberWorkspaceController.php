@@ -133,6 +133,8 @@ class MemberWorkspaceController extends Controller
             'user' => $request->user(),
             'person' => $person,
             'preferences' => $view === 'member.profile' ? DB::table('notification_preferences')->where('person_id', $person->id)->first() : null,
+            'upcomingPrograms' => $view === 'member.profile' ? DB::table('service_occurrences')->where('rehearsal_mode', false)->whereIn('state', ['scheduled', 'ready'])->where('starts_at', '>', now())->orderBy('starts_at')->get(['id', 'title', 'starts_at', 'timezone']) : collect(),
+            'mutedProgramIds' => $view === 'member.profile' ? DB::table('program_reminder_mutes')->where('person_id', $person->id)->pluck('service_occurrence_id')->all() : [],
             'birthday' => $view === 'member.profile' && $person->birthday ? CarbonImmutable::parse($person->birthday) : null,
             'countries' => $view === 'member.profile' ? app(AddressCatalog::class)->countries() : [],
             'departments' => $departments, 'pendingDepartments' => $pendingDepartments, 'events' => $events, 'donations' => $donations,
